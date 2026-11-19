@@ -1,0 +1,3 @@
+# Runtime dependencies. The server and client use only the standard library;
+# matplotlib is needed only to generate charts with analysis/report.py.
+matplotlib>=3.8,<4

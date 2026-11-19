@@ -1,0 +1,141 @@
+"""User authentication backed by salted PBKDF2-SHA256 password hashes.
+
+Plaintext passwords are never stored. The users file is JSON::
+
+    {"alice": {"salt": "<hex>", "hash": "<hex>", "iterations": 200000}}
+
+Manage accounts from the command line::
+
+    python -m server.auth add alice
+    python -m server.auth remove alice
+    python -m server.auth list
+"""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import hashlib
+import hmac
+import json
+import os
+import re
+import sys
+import threading
+from pathlib import Path
+
+DEFAULT_ITERATIONS = 200_000
+USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
+MIN_PASSWORD_LENGTH = 8
+
+
+def hash_password(password: str, salt: bytes | None = None, iterations: int = DEFAULT_ITERATIONS) -> dict:
+    salt = salt if salt is not None else os.urandom(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+    return {"salt": salt.hex(), "hash": digest.hex(), "iterations": iterations}
+
+
+def verify_password(password: str, record: dict) -> bool:
+    """Constant-time check of ``password`` against a stored record."""
+    try:
+        salt = bytes.fromhex(record["salt"])
+        expected = bytes.fromhex(record["hash"])
+        iterations = int(record["iterations"])
+    except (KeyError, ValueError, TypeError):
+        return False
+    actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+    return hmac.compare_digest(actual, expected)
+
+
+class UserStore:
+    """Thread-safe access to the users file."""
+
+    # Used when a username is unknown so failed logins take similar time.
+    _DUMMY = hash_password("not-a-real-password", salt=b"\x00" * 16)
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self._lock = threading.Lock()
+        self._users: dict[str, dict] = self._load()
+
+    def _load(self) -> dict[str, dict]:
+        if not self.path.exists():
+            return {}
+        data = json.loads(self.path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise TypeError(f"{self.path} must contain a JSON object")
+        return data
+
+    def _save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self._users, indent=2, sort_keys=True), encoding="utf-8")
+        os.replace(tmp, self.path)
+        try:
+            os.chmod(self.path, 0o600)
+        except OSError:
+            pass
+
+    def add_user(self, username: str, password: str) -> None:
+        if not USERNAME_RE.fullmatch(username):
+            raise ValueError("username must be 1-32 chars of letters, digits, '_', '.', '-'")
+        if len(password) < MIN_PASSWORD_LENGTH:
+            raise ValueError(f"password must be at least {MIN_PASSWORD_LENGTH} characters")
+        with self._lock:
+            self._users[username] = hash_password(password)
+            self._save()
+
+    def remove_user(self, username: str) -> bool:
+        with self._lock:
+            if self._users.pop(username, None) is None:
+                return False
+            self._save()
+            return True
+
+    def usernames(self) -> list[str]:
+        with self._lock:
+            return sorted(self._users)
+
+    def authenticate(self, username: str, password: str) -> bool:
+        with self._lock:
+            record = self._users.get(username)
+        if record is None:
+            verify_password(password, self._DUMMY)
+            return False
+        return verify_password(password, record)
+
+
+def main(argv: list[str] | None = None) -> int:
+    from common.config import load_config
+
+    parser = argparse.ArgumentParser(description="Manage file-sharing server accounts")
+    sub = parser.add_subparsers(dest="action", required=True)
+    add = sub.add_parser("add", help="create or reset a user")
+    add.add_argument("username")
+    add.add_argument("--password", help="omit to be prompted (recommended)")
+    rm = sub.add_parser("remove", help="delete a user")
+    rm.add_argument("username")
+    sub.add_parser("list", help="list usernames")
+    args = parser.parse_args(argv)
+
+    store = UserStore(load_config().users_file)
+    if args.action == "add":
+        password = args.password or getpass.getpass(f"Password for {args.username}: ")
+        try:
+            store.add_user(args.username, password)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(f"saved user {args.username!r} to {store.path}")
+    elif args.action == "remove":
+        if not store.remove_user(args.username):
+            print(f"no such user {args.username!r}", file=sys.stderr)
+            return 1
+        print(f"removed {args.username!r}")
+    else:
+        print("\n".join(store.usernames()) or "(no users)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
