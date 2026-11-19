@@ -27,7 +27,7 @@ Closes #
 <!-- How was this verified? Include commands and output where useful. -->
 
 - [ ] `pytest` passes locally
-- [ ] `ruff check --line-length 120 .` passes
+- [ ] `ruff check .` passes
 - [ ] New/changed behavior has tests
 - [ ] Manually tested against a server (local / GCP) — describe:
 

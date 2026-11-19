@@ -14,6 +14,10 @@ import time
 from dataclasses import asdict, dataclass, fields
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing_extensions import Self
 
 
 @dataclass
@@ -43,7 +47,7 @@ def throughput_mbps(num_bytes: int, seconds: float) -> float:
 class Timer:
     """``with Timer() as t: ...`` then read ``t.elapsed``."""
 
-    def __enter__(self) -> Timer:
+    def __enter__(self) -> Self:
         self.start = time.perf_counter()
         self.elapsed = 0.0
         return self
@@ -63,7 +67,7 @@ class MetricsRecorder:
         if enabled:
             output_dir = Path(output_dir)
             output_dir.mkdir(parents=True, exist_ok=True)
-            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%SZ")
             self.path = output_dir / f"{source}-{stamp}{'-' + run_id if run_id else ''}.csv"
             with open(self.path, "w", newline="", encoding="utf-8") as fh:
                 csv.DictWriter(fh, fieldnames=FIELDNAMES).writeheader()

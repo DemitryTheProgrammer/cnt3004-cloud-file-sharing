@@ -9,7 +9,7 @@
    git switch -c feature/<issue#>-short-description
    ```
 3. Commit small, focused changes (see conventions below).
-4. Run `pytest` and `ruff check --line-length 120 .` locally before pushing.
+4. Run `pytest` and `ruff check .` locally before pushing.
 5. Push and open a pull request; fill in the template and link the issue (`Closes #<n>`).
 6. CI must pass and **at least one other team member** must approve before merging.
 7. Merge with **Squash and merge**, then delete the branch.

@@ -63,7 +63,7 @@ class UserStore:
             return {}
         data = json.loads(self.path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
-            raise ValueError(f"{self.path} must contain a JSON object")
+            raise TypeError(f"{self.path} must contain a JSON object")
         return data
 
     def _save(self) -> None:

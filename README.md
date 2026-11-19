@@ -60,7 +60,7 @@ Edit `.env` as needed (see [.env.example](.env.example) for every setting).
 | Interactive client | `python -m client.client --host <ip> --user <username>` |
 | One-shot client command | `python -m client.client --host <ip> --user <username> upload notes.txt` |
 | Run tests | `pytest` |
-| Lint | `ruff check --line-length 120 .` |
+| Lint | `ruff check .` |
 | Generate test files | `python scripts/generate_test_files.py` |
 | Run experiments | `python scripts/run_experiments.py --host <ip> --user <u> --files test_files/*.bin` |
 | Summarize + chart | `python -m analysis.report results/raw/client-*.csv --out results` |

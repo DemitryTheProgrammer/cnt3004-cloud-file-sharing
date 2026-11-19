@@ -22,7 +22,10 @@ import socket
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from typing_extensions import Self
 
 from client.transfers import ProgressBar, format_bytes, receive_file, send_file, sha256_file
 from common.config import load_config
@@ -77,7 +80,7 @@ class FileShareClient:
             self.sock.close()
             self.sock = None
 
-    def __enter__(self) -> FileShareClient:
+    def __enter__(self) -> Self:
         return self.connect() if self.sock is None else self
 
     def __exit__(self, *exc) -> None:

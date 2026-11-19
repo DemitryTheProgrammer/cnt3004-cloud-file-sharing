@@ -67,7 +67,8 @@ class UploadHandle:
     _closed: bool = False
 
     def __post_init__(self) -> None:
-        self._fh = open(self.temp, "wb")
+        # Closed in commit()/abort(); the handle must outlive this method.
+        self._fh = open(self.temp, "wb")  # noqa: SIM115
 
     def write(self, chunk: bytes) -> None:
         if self.received + len(chunk) > self.expected_size:

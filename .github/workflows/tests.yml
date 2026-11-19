@@ -15,8 +15,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install ruff
-      - run: ruff check --line-length 120 --output-format github .
+      - run: pip install "ruff==0.17.6"   # keep in sync with requirements-dev.txt
+      - run: ruff check --output-format github .
 
   test:
     runs-on: ubuntu-latest
