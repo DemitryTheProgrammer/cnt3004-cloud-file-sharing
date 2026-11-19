@@ -1,0 +1,45 @@
+# --- Credentials & secrets (never commit) ---
+.env
+.env.*
+!.env.example
+users.json
+*.pem
+*.key
+*.json.key
+service-account*.json
+gcp-key*.json
+.ssh/
+
+# --- Transferred / generated data ---
+storage/
+downloads/
+test_files/
+*.part
+.upload-*
+results/raw/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# --- Local environments ---
+.venv/
+venv/
+env/
+
+# --- Temporary / editor / OS files ---
+*.tmp
+*.log
+*.swp
+*~
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
