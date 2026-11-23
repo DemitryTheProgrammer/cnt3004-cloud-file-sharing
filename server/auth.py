@@ -18,6 +18,7 @@ import getpass
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import sys
@@ -27,6 +28,8 @@ from pathlib import Path
 DEFAULT_ITERATIONS = 200_000
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
 MIN_PASSWORD_LENGTH = 8
+
+log = logging.getLogger("fileshare.auth")
 
 
 def hash_password(password: str, salt: bytes | None = None, iterations: int = DEFAULT_ITERATIONS) -> dict:
@@ -56,7 +59,14 @@ class UserStore:
     def __init__(self, path: Path):
         self.path = Path(path)
         self._lock = threading.Lock()
+        self._mtime_ns: int | None = self._stat_mtime()
         self._users: dict[str, dict] = self._load()
+
+    def _stat_mtime(self) -> int | None:
+        try:
+            return self.path.stat().st_mtime_ns
+        except FileNotFoundError:
+            return None
 
     def _load(self) -> dict[str, dict]:
         if not self.path.exists():
@@ -65,6 +75,23 @@ class UserStore:
         if not isinstance(data, dict):
             raise TypeError(f"{self.path} must contain a JSON object")
         return data
+
+    def _refresh(self) -> None:
+        """Reload the users file if it changed on disk (caller holds the lock).
+
+        Accounts added with ``python -m server.auth`` while the server is
+        running then work immediately, without a restart.
+        """
+        mtime = self._stat_mtime()
+        if mtime == self._mtime_ns:
+            return
+        try:
+            self._users = self._load()
+        except (OSError, ValueError, TypeError) as exc:
+            log.warning("could not reload %s, keeping previous accounts: %s", self.path, exc)
+            return
+        self._mtime_ns = mtime
+        log.info("reloaded %d account(s) from %s", len(self._users), self.path)
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -75,6 +102,7 @@ class UserStore:
             os.chmod(self.path, 0o600)
         except OSError:
             pass
+        self._mtime_ns = self._stat_mtime()
 
     def add_user(self, username: str, password: str) -> None:
         if not USERNAME_RE.fullmatch(username):
@@ -82,11 +110,13 @@ class UserStore:
         if len(password) < MIN_PASSWORD_LENGTH:
             raise ValueError(f"password must be at least {MIN_PASSWORD_LENGTH} characters")
         with self._lock:
+            self._refresh()
             self._users[username] = hash_password(password)
             self._save()
 
     def remove_user(self, username: str) -> bool:
         with self._lock:
+            self._refresh()
             if self._users.pop(username, None) is None:
                 return False
             self._save()
@@ -94,10 +124,12 @@ class UserStore:
 
     def usernames(self) -> list[str]:
         with self._lock:
+            self._refresh()
             return sorted(self._users)
 
     def authenticate(self, username: str, password: str) -> bool:
         with self._lock:
+            self._refresh()
             record = self._users.get(username)
         if record is None:
             verify_password(password, self._DUMMY)

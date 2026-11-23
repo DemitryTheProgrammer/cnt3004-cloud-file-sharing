@@ -1,4 +1,5 @@
 import json
+import os
 
 import pytest
 
@@ -67,3 +68,18 @@ def test_users_are_isolated(make_client, tmp_path):
     assert bob.list_dir() == []
     with pytest.raises(ClientError):
         bob.download("private.txt", tmp_path / "out.txt")
+
+
+def test_running_server_sees_accounts_added_later(server, make_client):
+    """Accounts added by another process (the CLI) work without a restart."""
+    UserStore(server.config.users_file).add_user("newbie", "fresh-password")
+    make_client(user="newbie", password="fresh-password")
+
+
+def test_reload_keeps_accounts_if_file_is_corrupt(tmp_path):
+    path = tmp_path / "users.json"
+    store = UserStore(path)
+    store.add_user("dave", "long-password")
+    path.write_text("{not json")
+    os.utime(path, ns=(1, 1))  # force a different mtime
+    assert store.authenticate("dave", "long-password")
