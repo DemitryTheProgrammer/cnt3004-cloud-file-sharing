@@ -103,7 +103,10 @@ def test_active_client_gauge(server, make_client):
     import time
 
     clients = [make_client() for _ in range(3)]
-    time.sleep(0.1)
+    # Handler threads update the gauge on their own schedule; wait, don't sleep blindly.
+    deadline = time.time() + 5
+    while server.metrics.active_clients != 3 and time.time() < deadline:
+        time.sleep(0.02)
     assert server.metrics.active_clients == 3
     for c in clients:
         c.close()
