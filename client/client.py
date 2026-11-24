@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from typing_extensions import Self
 
-from client.transfers import ProgressBar, format_bytes, receive_file, send_file, sha256_file
+from client.transfers import ProgressBar, ProgressCallback, format_bytes, receive_file, send_file, sha256_file
 from common.config import load_config
 from common.protocol import (
     DEFAULT_CHUNK_SIZE,
@@ -108,7 +108,14 @@ class FileShareClient:
         self._call(request(Command.AUTH, username=username, password=password))
         self.user = username
 
-    def upload(self, local: str | Path, remote: str | None = None, overwrite: bool = False) -> dict:
+    def upload(
+        self,
+        local: str | Path,
+        remote: str | None = None,
+        overwrite: bool = False,
+        progress: ProgressCallback | None = None,
+    ) -> dict:
+        """Upload ``local``; ``progress(done, total)`` overrides the terminal progress bar."""
         local = Path(local)
         if not local.is_file():
             raise ClientError(Status.NOT_FOUND, f"local file not found: {local}")
@@ -121,12 +128,18 @@ class FileShareClient:
         )
         self._expect_ok(recv_message(self.sock), Status.READY)
         start = time.perf_counter()
-        send_file(self.sock, local, size, self.chunk_size, self._progress(f"up   {local.name}"))
+        send_file(self.sock, local, size, self.chunk_size, progress or self._progress(f"up   {local.name}"))
         result = self._expect_ok(recv_message(self.sock))
         result["elapsed"] = time.perf_counter() - start
         return result
 
-    def download(self, remote: str, local: str | Path | None = None) -> dict:
+    def download(
+        self,
+        remote: str,
+        local: str | Path | None = None,
+        progress: ProgressCallback | None = None,
+    ) -> dict:
+        """Download ``remote``; ``progress(done, total)`` overrides the terminal progress bar."""
         local = Path(local) if local else Path(Path(remote).name)
         if local.is_dir():
             local = local / Path(remote).name
@@ -134,7 +147,7 @@ class FileShareClient:
         header = self._call(request(Command.DOWNLOAD, path=remote))
         size = int(header["size"])
         digest = receive_file(self.sock, local, size, self.chunk_size,
-                              self._progress(f"down {Path(remote).name}"))
+                              progress or self._progress(f"down {Path(remote).name}"))
         trailer = self._expect_ok(recv_message(self.sock))
         if trailer.get("sha256") != digest:
             local.unlink(missing_ok=True)

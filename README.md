@@ -57,6 +57,8 @@ Edit `.env` as needed (see [.env.example](.env.example) for every setting).
 | Add / reset a user | `python -m server.auth add <username>` |
 | List / remove users | `python -m server.auth list` · `python -m server.auth remove <username>` |
 | Start the server | `python -m server.server [--host 0.0.0.0] [--port 5050]` |
+| Client app (GUI) | `python -m client.gui` |
+| Server control panel (GUI) | `python -m server.gui` |
 | Interactive client | `python -m client.client --host <ip> --user <username>` |
 | One-shot client command | `python -m client.client --host <ip> --user <username> upload notes.txt` |
 | Run tests | `pytest` |
@@ -68,6 +70,22 @@ Edit `.env` as needed (see [.env.example](.env.example) for every setting).
 Client shell commands: `upload <local> [remote] [--overwrite]`, `download <remote> [local]`,
 `delete <remote>`, `dir [folder]`, `mkdir <folder>`, `rmdir <folder> [-r]`, `help`, `quit`.
 Set `FS_PASSWORD` in your shell to skip the password prompt in scripts.
+
+## Desktop apps
+
+Both apps use tkinter, which comes with Python on Windows and macOS. On Debian/Ubuntu install it with
+`sudo apt-get install python3-tk`.
+
+**Client** — `python -m client.gui`. Enter the server address, port, username and password, then
+**Connect**. The window lists your files and folders: double-click a folder to open it, use
+**Upload…** (several files at once) and **Download…**, **New folder**, and **Delete**. A progress bar
+shows transfer speed, and downloads are checked with SHA-256. The last server and username are
+remembered in `~/.fileshare_client.json` (the password is never saved).
+
+**Server** — `python -m server.gui`. Start/stop the server, see how many clients are connected,
+follow the live log, and add or remove users. It reads the same `.env` settings as
+`python -m server.server`. A Compute Engine VM has no screen, so run the command-line server there;
+the server window is for running a server on a desktop or laptop (local testing and demos).
 
 ## Demo
 

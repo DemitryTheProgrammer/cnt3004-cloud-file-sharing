@@ -28,6 +28,8 @@
 | `server/auth.py` | PBKDF2-SHA256 password hashing, constant-time verification, account CLI. |
 | `server/file_manager.py` | Path sandboxing, atomic uploads, downloads, delete, directory listing, subfolders, per-path locks. |
 | `client/client.py` | `FileShareClient` (programmatic API) and an interactive `cmd.Cmd` shell. |
+| `client/gui.py` | tkinter client app: login form, file browser, upload/download with a progress bar. |
+| `server/gui.py` | tkinter server control panel: start/stop, connected clients, live log, user management. |
 | `client/transfers.py` | Chunked file I/O over sockets, progress bar, hashing. |
 | `analysis/metrics.py` | Thread-safe CSV recorder and active-connection gauge; created at server start. |
 | `analysis/report.py` | Groups measurements by command/size/concurrency, computes statistics, plots charts. |
@@ -74,3 +76,15 @@ the path is replaced or unlinked mid-transfer.
 * Three failed logins close the connection.
 * Each user is confined to `storage/<username>/`; `..` and escapes are rejected after path resolution.
 * Traffic is **not encrypted** (plain TCP). On GCP, restrict the firewall rule to known source IPs, or tunnel through SSH. TLS via `ssl.wrap_socket` is a possible extension.
+
+## Desktop apps
+
+The GUIs are thin layers over the same code as the command-line tools: `client/gui.py` drives a
+`FileShareClient`, and `server/gui.py` starts a `FileShareServer` with `start_background()`.
+
+Tkinter widgets may only be touched from the thread that created them, and a `FileShareClient`
+connection must only be used by one thread at a time. The client app therefore has one background
+`Worker` thread that runs every network call in order, and hands results (and transfer progress) back
+to the window through a queue that the Tk thread polls every 50 ms. The window never blocks on the
+network, so it stays responsive during large transfers. The server app forwards log records to its
+window the same way, through a `logging.Handler` that writes to a queue.
