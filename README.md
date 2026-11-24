@@ -7,8 +7,8 @@ with authenticated client access and network performance analysis.
 
 | Name | GitHub | Role |
 |---|---|---|
-| `<Name 1>` | `<handle>` | |
-| `<Name 2>` | `<handle>` | |
+| `Demitry Box-Louine` | `DemitryTheProgrammer` | `Server Designer` |
+| `Evan Owens` | `EGO18` | `Client Designer` |
 | `<Name 3>` | `<handle>` | |
 | `<Name 4>` | `<handle>` | |
 
