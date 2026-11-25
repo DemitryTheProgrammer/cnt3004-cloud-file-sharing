@@ -261,12 +261,15 @@ class Shell(cmd.Cmd):
 def main(argv: list[str] | None = None) -> int:
     cfg = load_config()
     parser = argparse.ArgumentParser(description="File-sharing client")
-    parser.add_argument("--host", default=os.environ.get("FS_SERVER_HOST", "127.0.0.1"))
+    parser.add_argument("--host", default=cfg.server_host or None,
+                        help="server address (default: the central server, %(default)s)")
     parser.add_argument("--port", type=int, default=cfg.port)
     parser.add_argument("--user", "-u", default=os.environ.get("FS_USERNAME"))
     parser.add_argument("command", nargs=argparse.REMAINDER,
                         help="optional one-shot command, e.g. 'upload file.txt'")
     args = parser.parse_args(argv)
+    if not args.host:
+        parser.error("no server address: pass --host, or set CENTRAL_SERVER_HOST in common/config.py")
 
     user = args.user or input("Username: ")
     password = os.environ.get("FS_PASSWORD") or getpass.getpass("Password: ")

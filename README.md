@@ -56,47 +56,52 @@ Edit `.env` as needed (see [.env.example](.env.example) for every setting).
 |---|---|
 | Add / reset a user | `python -m server.auth add <username>` |
 | List / remove users | `python -m server.auth list` · `python -m server.auth remove <username>` |
-| Start the server | `python -m server.server [--host 0.0.0.0] [--port 5050]` |
+| Install the server on the VM (runs at boot) | `bash scripts/install-server.sh` |
+| Update the server on the VM | `bash scripts/update-server.sh` |
+| Run the server in the foreground (debugging) | `python -m server.server` |
 | Client app (GUI) | `python -m client.gui` |
-| Server control panel (GUI) | `python -m server.gui` |
-| Interactive client | `python -m client.client --host <ip> --user <username>` |
-| One-shot client command | `python -m client.client --host <ip> --user <username> upload notes.txt` |
+| Interactive client | `python -m client.client --user <username>` |
+| One-shot client command | `python -m client.client --user <username> upload notes.txt` |
 | Run tests | `pytest` |
 | Lint | `ruff check .` |
 | Generate test files | `python scripts/generate_test_files.py` |
-| Run experiments | `python scripts/run_experiments.py --host <ip> --user <u> --files test_files/*.bin` |
+| Run experiments | `python scripts/run_experiments.py --user <u> --files test_files/*.bin` |
 | Summarize + chart | `python -m analysis.report results/raw/client-*.csv --out results` |
 
 Client shell commands: `upload <local> [remote] [--overwrite]`, `download <remote> [local]`,
 `delete <remote>`, `dir [folder]`, `mkdir <folder>`, `rmdir <folder> [-r]`, `help`, `quit`.
 Set `FS_PASSWORD` in your shell to skip the password prompt in scripts.
 
-## Desktop apps
+## Central server
 
-Both apps use tkinter, which comes with Python on Windows and macOS. On Debian/Ubuntu install it with
-`sudo apt-get install python3-tk`.
+There is one server: the Google Cloud Compute Engine VM. It runs as a system service
+(`scripts/install-server.sh`), starts at boot, and stores every user's files. Its address is set once
+in `common/config.py` (`CENTRAL_SERVER_HOST`), so all clients connect to it automatically; `--host`
+or `FS_SERVER_HOST` override it, e.g. `127.0.0.1` from a shell on the VM. Setup:
+[docs/gcp-deployment.md](docs/gcp-deployment.md).
 
-**Client** — `python -m client.gui`. Enter the server address, port, username and password, then
-**Connect**. The window lists your files and folders: double-click a folder to open it, use
-**Upload…** (several files at once) and **Download…**, **New folder**, and **Delete**. A progress bar
-shows transfer speed, and downloads are checked with SHA-256. The last server and username are
-remembered in `~/.fileshare_client.json` (the password is never saved).
+## Client app
 
-**Server** — `python -m server.gui`. Start/stop the server, see how many clients are connected,
-follow the live log, and add or remove users. It reads the same `.env` settings as
-`python -m server.server`. A Compute Engine VM has no screen, so run the command-line server there;
-the server window is for running a server on a desktop or laptop (local testing and demos).
+`python -m client.gui` opens a window already pointed at the central server: enter your username and
+password and **Connect**. It uses tkinter, which comes with Python on Windows and macOS (on
+Debian/Ubuntu: `sudo apt-get install python3-tk`).
+
+The window lists your files and folders: double-click a folder to open it, use **Upload…** (several
+files at once) and **Download…**, **New folder**, and **Delete**. A progress bar shows transfer
+speed, and downloads are checked with SHA-256. Your username is remembered in
+`~/.fileshare_client.json`; the password is never saved.
 
 ## Demo
 
-1. **Server (GCP VM)** — see [docs/gcp-deployment.md](docs/gcp-deployment.md):
+1. **Server (GCP VM)**: already running as a service (see
+   [docs/gcp-deployment.md](docs/gcp-deployment.md)). Add a demo account and follow the log:
    ```bash
-   python -m server.auth add demo
-   python -m server.server
+   .venv/bin/python -m server.auth add demo
+   sudo journalctl -u fileshare -f
    ```
-2. **Client A** (laptop):
+2. **Client A** (laptop), using the app (`python -m client.gui`) or the shell:
    ```bash
-   python -m client.client --host <VM_IP> --user demo
+   python -m client.client --user demo
    demo@<VM_IP>> mkdir reports
    demo@<VM_IP>> upload test_files/test_10MiB.bin reports/big.bin
    demo@<VM_IP>> dir reports
