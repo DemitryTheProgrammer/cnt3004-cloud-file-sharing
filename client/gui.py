@@ -28,7 +28,8 @@ from client.transfers import format_bytes
 from common.config import load_config
 from common.protocol import ProtocolError
 
-# Remembers the last server and username (never the password).
+# Remembers the last username (never the password). The server address is not
+# remembered: the app always starts on the central server (common/config.py).
 SETTINGS_FILE = Path.home() / ".fileshare_client.json"
 
 
@@ -147,8 +148,8 @@ class ClientApp:
         ttk.Label(frame, text="Connect to a file-sharing server", font=("TkDefaultFont", 13, "bold")).grid(
             row=0, column=0, columnspan=2, pady=(0, 16), sticky="w")
 
-        self.host_var = tk.StringVar(value=saved.get("host") or os.environ.get("FS_SERVER_HOST", "127.0.0.1"))
-        self.port_var = tk.StringVar(value=str(saved.get("port") or cfg.port))
+        self.host_var = tk.StringVar(value=cfg.server_host)
+        self.port_var = tk.StringVar(value=str(cfg.port))
         self.user_var = tk.StringVar(value=saved.get("user") or os.environ.get("FS_USERNAME", ""))
         self.pass_var = tk.StringVar()
 
@@ -286,8 +287,11 @@ class ClientApp:
         except ValueError:
             self.login_status.configure(text="Port must be a number.")
             return
-        if not host or not user or not password:
-            self.login_status.configure(text="Enter the server address, username and password.")
+        if not host:
+            self.login_status.configure(text="No server address. Ask the server admin for it.")
+            return
+        if not user or not password:
+            self.login_status.configure(text="Enter your username and password.")
             return
         self.connect_btn.state(["disabled"])
         self.login_status.configure(text=f"Connecting to {host}:{port}…", foreground="")
@@ -306,7 +310,7 @@ class ClientApp:
 
         def done(client: FileShareClient) -> None:
             self.client = client
-            save_settings({"host": host, "port": port, "user": user})
+            save_settings({"user": user})
             self.cwd = ""
             self.show_main()
             self.refresh()

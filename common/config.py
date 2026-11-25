@@ -13,6 +13,12 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
+# The central server: the Compute Engine VM's static external IP address (or a
+# DNS name pointing at it). Every client connects here by default, so users
+# never need to know or type the address. FS_SERVER_HOST overrides it, e.g.
+# "127.0.0.1" to reach the server from a shell on the VM itself.
+CENTRAL_SERVER_HOST = ""
+
 
 class ConfigError(ValueError):
     """Raised when a configuration value is missing or invalid."""
@@ -51,6 +57,7 @@ class Config:
     max_file_size: int = 1024 * 1024 * 1024
     socket_timeout: float = 60.0
     log_level: str = "INFO"
+    server_host: str = CENTRAL_SERVER_HOST  # where clients connect (not used by the server)
 
     def validate(self) -> Config:
         if not 0 <= self.port <= 65535:  # 0 = OS-assigned (tests)
@@ -103,4 +110,5 @@ def load_config(env_file: Path | None = None, environ: dict[str, str] | None = N
         max_file_size=_as_int(source, "FS_MAX_FILE_SIZE", d.max_file_size),
         socket_timeout=_as_float(source, "FS_SOCKET_TIMEOUT", d.socket_timeout),
         log_level=source.get("FS_LOG_LEVEL", d.log_level).upper(),
+        server_host=source.get("FS_SERVER_HOST", CENTRAL_SERVER_HOST).strip(),
     ).validate()

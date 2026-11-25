@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from analysis.metrics import MetricsRecorder
 from client.client import ClientError, FileShareClient
+from common.config import load_config
 from common.protocol import Status
 
 
@@ -63,7 +64,9 @@ def worker(args, local: Path, level: int, recorder: MetricsRecorder, barrier: th
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--host", default=os.environ.get("FS_SERVER_HOST", "127.0.0.1"))
+    central = load_config().server_host
+    parser.add_argument("--host", default=central or None, required=not central,
+                        help="server address (default: the central server)")
     parser.add_argument("--port", type=int, default=int(os.environ.get("FS_PORT", "5050")))
     parser.add_argument("--user", default=os.environ.get("FS_USERNAME"), required="FS_USERNAME" not in os.environ)
     parser.add_argument("--files", nargs="+", type=Path, required=True)

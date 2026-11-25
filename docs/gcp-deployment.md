@@ -54,49 +54,63 @@ nano .env                         # set FS_HOST=0.0.0.0, FS_PORT=5050, limits
 python -m server.auth add <username>
 ```
 
-## 5. Start the server
+## 5. Run it as the central server
 
-Foreground (for debugging):
-
-```bash
-python -m server.server
-```
-
-Keep it running after you disconnect — either `tmux new -s server` then run the
-command above, or install a systemd service:
+The VM is the project's **only** server: every client connects to it, and all
+uploaded files live in `storage/` on the VM. Install it as a service so it
+starts at boot and restarts if it crashes:
 
 ```bash
-sudo tee /etc/systemd/system/fileshare.service >/dev/null <<UNIT
-[Unit]
-Description=CNT3004 file-sharing server
-After=network-online.target
-
-[Service]
-User=$USER
-WorkingDirectory=$HOME/cnt3004-cloud-file-sharing
-ExecStart=$HOME/cnt3004-cloud-file-sharing/.venv/bin/python -m server.server
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-UNIT
-sudo systemctl daemon-reload
-sudo systemctl enable --now fileshare
-journalctl -u fileshare -f        # follow logs
+bash scripts/install-server.sh
 ```
 
-## 6. Connect from a client
+If you started a server by hand earlier, stop it first (Ctrl+C in its window);
+the script refuses to install while something else holds port 5050.
+
+Useful afterwards:
+
+```bash
+sudo systemctl status fileshare     # is it running?
+sudo journalctl -u fileshare -f     # follow the live log
+.venv/bin/python -m server.auth add <username>   # new accounts work immediately
+```
+
+After changes are merged into `main`, update the VM with:
+
+```bash
+bash scripts/update-server.sh
+```
+
+`.env`, `users.json` and `storage/` are not in git, so updates never touch accounts or files.
+
+## 6. Give the server a permanent address
+
+By default the VM's external IP can change when it is stopped and started.
+Promote the current address to a **static** one so it never changes:
 
 ```bash
 gcloud compute instances describe fileshare-server \
   --format='get(networkInterfaces[0].accessConfigs[0].natIP)'
 ```
 
-On your machine:
-
 ```bash
-python -m client.client --host <EXTERNAL_IP> --user <username>
+gcloud compute addresses create fileshare-ip \
+  --addresses=<EXTERNAL_IP> --region=us-east1
 ```
+
+Use the VM's region (its zone without the final letter, e.g. `us-east1-b` → `us-east1`).
+A static IP attached to a running VM is free on most projects; it is billed only while it is
+reserved but not in use.
+
+Then set it as the clients' default in `common/config.py` and merge that change:
+
+```python
+CENTRAL_SERVER_HOST = "<EXTERNAL_IP>"
+```
+
+Every client (`python -m client.gui`, `python -m client.client`, and
+`scripts/run_experiments.py`) now connects to the VM without being told the address. On the VM
+itself, override it to talk to the local server: `FS_SERVER_HOST=127.0.0.1 python -m client.client`.
 
 ## 7. Collect results
 
@@ -118,7 +132,8 @@ gcloud compute firewall-rules delete allow-fileshare-5050
 
 | Symptom | Check |
 |---|---|
-| `Connection refused` | Server running? `ss -ltnp | grep 5050`; `FS_HOST` must be `0.0.0.0`, not `127.0.0.1`. |
+| `Connection refused` | `sudo systemctl status fileshare`; `FS_HOST` in `.env` must be `0.0.0.0`, not `127.0.0.1`. |
+| Clients worked yesterday, not today | The VM's IP changed: reserve a static IP (step 6) and update `CENTRAL_SERVER_HOST`. |
 | Connection hangs / times out | Firewall rule target tag matches the VM; your IP is in `--source-ranges`. |
 | `401 invalid username or password` | `python -m server.auth list` on the VM; users file is per-machine and not in git. |
 | `server busy` | Raise `FS_MAX_CLIENTS` in `.env` and restart. |

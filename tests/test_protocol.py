@@ -94,3 +94,23 @@ def test_quoted_value_keeps_hash(tmp_path):
     env = tmp_path / ".env"
     env.write_text('FS_HOST="a # b"  # comment\n')
     assert parse_env_file(env)["FS_HOST"] == "a # b"
+
+
+def test_clients_default_to_the_central_server(tmp_path, monkeypatch):
+    from common import config
+
+    monkeypatch.setattr(config, "CENTRAL_SERVER_HOST", "203.0.113.10")  # stands in for the VM's IP
+    assert load_config(tmp_path / "missing.env", environ={}).server_host == "203.0.113.10"
+    override = load_config(tmp_path / "missing.env", environ={"FS_SERVER_HOST": "127.0.0.1"})
+    assert override.server_host == "127.0.0.1"
+
+
+def test_cli_client_explains_a_missing_server_address(tmp_path, monkeypatch, capsys):
+    from client import client as cli
+    from common import config
+
+    monkeypatch.setattr(config, "CENTRAL_SERVER_HOST", "")
+    monkeypatch.setattr(cli, "load_config", lambda: load_config(tmp_path / "missing.env", environ={}))
+    with pytest.raises(SystemExit):
+        cli.main(["--user", "alice"])
+    assert "no server address" in capsys.readouterr().err
