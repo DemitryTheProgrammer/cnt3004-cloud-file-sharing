@@ -17,7 +17,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 # DNS name pointing at it). Every client connects here by default, so users
 # never need to know or type the address. FS_SERVER_HOST overrides it, e.g.
 # "127.0.0.1" to reach the server from a shell on the VM itself.
-CENTRAL_SERVER_HOST = ""
+CENTRAL_SERVER_HOST = "34.59.142.228"  # cnt3004-cloud-file-sharing VM, us-central1-c
 
 
 class ConfigError(ValueError):
