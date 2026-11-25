@@ -8,7 +8,7 @@ import pytest
 pytest.importorskip("tkinter")
 
 from client.client import ClientError
-from client.gui import Worker, describe_error, remote_join, remote_parent
+from client.gui import Worker, describe_error, keep_extension, remote_join, remote_parent, save_dialog_types
 from common.protocol import Status
 
 
@@ -59,3 +59,19 @@ def test_worker_reports_errors_and_runs_off_the_calling_thread():
     assert seen[0] == "gui-worker"
     assert isinstance(seen[1], ZeroDivisionError)
     assert not worker.busy
+
+
+def test_download_keeps_the_file_extension(tmp_path):
+    """Regression: Windows' Save dialog returned "report" for "report.pdf"."""
+    assert keep_extension(tmp_path / "report", "report.pdf") == tmp_path / "report.pdf"
+    assert keep_extension(tmp_path / "renamed", "report.pdf") == tmp_path / "renamed.pdf"
+    assert keep_extension(tmp_path / "report.pdf", "report.pdf") == tmp_path / "report.pdf"
+    assert keep_extension(tmp_path / "REPORT.PDF", "report.pdf") == tmp_path / "REPORT.PDF"
+    assert keep_extension(tmp_path / "backup.tar", "backup.tar.gz") == tmp_path / "backup.tar.gz"
+    assert keep_extension(tmp_path / "notes.txt", "report.pdf") == tmp_path / "notes.txt"  # chosen on purpose
+    assert keep_extension(tmp_path / "Makefile", "Makefile") == tmp_path / "Makefile"  # no extension at all
+
+
+def test_save_dialog_offers_the_files_own_type_first():
+    assert save_dialog_types("photo.jpg") == [("JPG file", "*.jpg"), ("All files", "*.*")]
+    assert save_dialog_types("Makefile") == [("All files", "*.*")]
