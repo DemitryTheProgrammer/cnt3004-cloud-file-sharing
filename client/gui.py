@@ -45,6 +45,34 @@ def remote_parent(folder: str) -> str:
     return "" if parent == "." else parent
 
 
+def save_dialog_types(name: str) -> list[tuple[str, str]]:
+    """File-type choices for the Save dialog, with the file's own type first.
+
+    Without them, Windows (which hides known extensions by default) shows
+    "report.pdf" as "report" and returns a path with no extension.
+    """
+    suffix = PurePosixPath(name).suffix
+    types = [(f"{suffix[1:].upper()} file", f"*{suffix}")] if suffix else []
+    return [*types, ("All files", "*.*")]
+
+
+def keep_extension(chosen: str | Path, name: str) -> Path:
+    """Put back the original file's extension if the Save dialog dropped it.
+
+    ``report.pdf`` saved as ``report`` becomes ``report.pdf``, and
+    ``backup.tar.gz`` saved as ``backup.tar`` becomes ``backup.tar.gz``. A
+    different extension the user typed on purpose (``notes.txt``) is kept.
+    """
+    dest = Path(chosen)
+    suffix = PurePosixPath(name).suffix
+    if not suffix or dest.name.lower().endswith(suffix.lower()):
+        return dest
+    dropped_last = dest.name.lower() == PurePosixPath(name).stem.lower()
+    if not dest.suffix or dropped_last:
+        return dest.with_name(dest.name + suffix)
+    return dest
+
+
 def describe_error(exc: BaseException) -> str:
     if isinstance(exc, ClientError):
         return exc.message
@@ -414,9 +442,14 @@ class ClientApp:
         if entry is None or entry["type"] != "file":
             messagebox.showinfo("Download", "Select a file to download.", parent=self.root)
             return
-        dest = filedialog.asksaveasfilename(parent=self.root, title="Save as", initialfile=entry["name"])
-        if not dest:
+        name = entry["name"]
+        chosen = filedialog.asksaveasfilename(
+            parent=self.root, title="Save as", initialfile=name,
+            filetypes=save_dialog_types(name), defaultextension=PurePosixPath(name).suffix,
+        )
+        if not chosen:
             return
+        dest = keep_extension(chosen, name)
         client, remote = self.client, remote_join(self.cwd, entry["name"])
 
         def task() -> dict:
