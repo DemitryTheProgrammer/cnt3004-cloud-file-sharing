@@ -25,6 +25,7 @@ from pathlib import Path, PurePosixPath
 from common.protocol import Status
 
 TEMP_PREFIX = ".upload-"
+RECEIVED_DIR = "Received"  # files other users send you land in Received/from-<sender>/
 
 
 class FileManagerError(Exception):
@@ -171,6 +172,53 @@ class FileManager:
         if not target.is_file():
             raise FileManagerError(Status.NOT_FOUND, "file not found")
         return target, target.stat().st_size
+
+    # ------------------------------------------------------------------ send
+    def send_file(self, sender: str, rel_path: str, recipient: str) -> tuple[str, int]:
+        """Copy one of ``sender``'s files into ``recipient``'s ``Received/from-<sender>/`` folder.
+
+        Returns the path of the copy relative to the recipient's home, and its size.
+        The sender keeps the original. If the recipient already has a file with
+        that name from this sender, the copy is named ``name (2).ext``, ``name (3).ext``
+        and so on, so nothing they received earlier is overwritten.
+
+        The copy is written to a hidden temporary file and moved into place
+        atomically, like an upload, so the recipient never sees a partial file.
+        """
+        source = self.resolve(sender, rel_path)
+        if not source.is_file():
+            raise FileManagerError(Status.NOT_FOUND, "file not found")
+        inbox = self.home(recipient) / RECEIVED_DIR / f"from-{sender}"
+        try:
+            inbox.mkdir(parents=True, exist_ok=True)
+        except (FileExistsError, NotADirectoryError) as exc:
+            raise FileManagerError(
+                Status.CONFLICT, f"the recipient has a file where their {RECEIVED_DIR} folder should be"
+            ) from exc
+        target = self._claim_free_name(inbox, source.name)
+        temp = inbox / f"{TEMP_PREFIX}{uuid.uuid4().hex}"
+        try:
+            shutil.copyfile(source, temp)
+            os.replace(temp, target)
+        except OSError as exc:
+            temp.unlink(missing_ok=True)
+            raise FileManagerError(Status.SERVER_ERROR, f"could not copy the file: {exc}") from exc
+        finally:
+            self._locks.release(target)
+        return target.relative_to(self.home(recipient)).as_posix(), target.stat().st_size
+
+    def _claim_free_name(self, folder: Path, name: str) -> Path:
+        """Lock and return ``folder/name``, or ``name (2)``, ``name (3)``... if taken."""
+        stem, suffix = Path(name).stem, Path(name).suffix
+        for n in range(1, 10_000):
+            candidate = folder / (name if n == 1 else f"{stem} ({n}){suffix}")
+            if candidate.exists() or not self._locks.try_acquire(candidate):
+                continue
+            if candidate.exists():  # created between the check and the lock
+                self._locks.release(candidate)
+                continue
+            return candidate
+        raise FileManagerError(Status.CONFLICT, "too many files with that name")
 
     # ---------------------------------------------------------------- delete
     def delete_file(self, username: str, rel_path: str) -> None:

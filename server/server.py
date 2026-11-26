@@ -109,6 +109,7 @@ class ClientHandler(threading.Thread):
             Command.UPLOAD: self.handle_upload,
             Command.DOWNLOAD: self.handle_download,
             Command.DELETE: self.handle_delete,
+            Command.SEND: self.handle_send,
             Command.DIR: self.handle_dir,
             Command.SUBFOLDER: self.handle_subfolder,
         }[cmd]
@@ -230,6 +231,23 @@ class ClientHandler(threading.Thread):
         self.server.files.delete_file(self.user, msg.get("path", ""))
         send_message(self.conn, response(Status.OK, "deleted"))
         return 0, Status.OK
+
+    def handle_send(self, msg: dict) -> tuple[int, Status]:
+        recipient = str(msg.get("to", "")).strip()
+        if not recipient:
+            send_message(self.conn, response(Status.BAD_REQUEST, "say who to send the file to"))
+            return 0, Status.BAD_REQUEST
+        if recipient == self.user:
+            send_message(self.conn, response(Status.BAD_REQUEST, "you can't send a file to yourself"))
+            return 0, Status.BAD_REQUEST
+        if not self.server.users.exists(recipient):
+            send_message(self.conn, response(Status.NOT_FOUND, f"there is no user named {recipient!r}"))
+            return 0, Status.NOT_FOUND
+        saved_as, size = self.server.files.send_file(self.user, msg.get("path", ""), recipient)
+        log.info("[%s] %s sent %s to %s", self.session, self.user, saved_as, recipient)
+        send_message(self.conn, response(Status.OK, f"sent to {recipient}", to=recipient, saved_as=saved_as,
+                                         size=size))
+        return size, Status.OK
 
     def handle_dir(self, msg: dict) -> tuple[int, Status]:
         entries = self.server.files.list_dir(self.user, msg.get("path", ""))

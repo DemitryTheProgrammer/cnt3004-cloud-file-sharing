@@ -70,7 +70,8 @@ Edit `.env` as needed (see [.env.example](.env.example) for every setting).
 | Summarize + chart | `python -m analysis.report results/raw/client-*.csv --out results` |
 
 Client shell commands: `upload <local> [remote] [--overwrite]`, `download <remote> [local]`,
-`delete <remote>`, `dir [folder]`, `mkdir <folder>`, `rmdir <folder> [-r]`, `help`, `quit`.
+`delete <remote>`, `send <remote> <username>`, `dir [folder]`, `mkdir <folder>`, `rmdir <folder> [-r]`,
+`help`, `quit`.
 Set `FS_PASSWORD` in your shell to skip the password prompt in scripts.
 
 ## Central server
@@ -92,6 +93,11 @@ The window lists your files and folders: double-click a folder to open it, use *
 files at once) and **Download…**, **New folder**, and **Delete**. A progress bar shows transfer
 speed, and downloads are checked with SHA-256. Your username is remembered in
 `~/.fileshare_client.json`; the password is never saved.
+
+**Sharing with another user:** select a file, click **Send to…** and type their username. They get their
+own copy in their `Received/from-<your username>` folder (you keep yours); nobody else can see it.
+Sending the same name again never overwrites what they already have: the new copy is saved as
+`name (2).ext`.
 
 ## Demo
 
