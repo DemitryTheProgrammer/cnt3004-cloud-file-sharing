@@ -74,7 +74,8 @@ Response (server → client):
 * Paths are relative to the authenticated user's home folder and use `/` as separator.
 * A leading `/` is ignored (`/a.txt` == `a.txt`).
 * `..` components, NUL bytes, and names starting with `.upload-` (reserved for in-progress uploads) are rejected with `400`.
-* Users can never see or modify another user's files.
+* Users can never see or modify another user's files. The only way a file crosses between users is
+  `SEND`, which gives the recipient their own copy.
 
 ## Commands
 
@@ -126,6 +127,24 @@ compares it with the hash of the bytes it received and discards the file on mism
 → {"cmd":"DELETE","path":"docs/a.pdf"}
 ← {"status":200,"message":"deleted"}                   | 404 | 409
 ```
+
+### SEND
+```json
+→ {"cmd":"SEND","path":"docs/report.pdf","to":"bob"}
+← {"status":200,"message":"sent to bob","to":"bob","saved_as":"Received/from-alice/report.pdf","size":1048576}
+                                                          | 400 | 404 | 409
+```
+* Copies one of the sender's files into the recipient's `Received/from-<sender>/` folder. The sender
+  keeps the original; the two copies are independent (deleting one doesn't affect the other).
+* If the recipient already has a file of that name from this sender, the copy is saved as
+  `name (2).ext`, `name (3).ext`, ... Nothing the recipient received earlier is ever overwritten, even when
+  several sends arrive at the same moment.
+* The copy is written to a hidden temporary file and renamed into place, so the recipient never sees
+  a partial file.
+* `404` if the file or the recipient doesn't exist (usernames are exact, including letter case) or
+  `path` is a folder; `400` for a missing recipient, sending to yourself, or an illegal path; `409` if the
+  recipient has a file where their `Received` folder should be.
+* No bytes travel over the network: the server copies the file itself.
 
 ### DIR
 ```json

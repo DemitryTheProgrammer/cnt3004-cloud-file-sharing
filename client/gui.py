@@ -175,8 +175,8 @@ class ClientApp:
         self._last_progress = 0.0
 
         root.title("File Share")
-        root.geometry("760x480")
-        root.minsize(560, 360)
+        root.geometry("860x500")
+        root.minsize(820, 360)
         root.protocol("WM_DELETE_WINDOW", self.on_close)
 
         self.login_frame = self._build_login()
@@ -260,7 +260,8 @@ class ClientApp:
         bar.pack(fill="x")
         self.buttons: list[ttk.Button] = []
         for text, cmd in [("⬆ Up", self.go_up), ("⟳ Refresh", self.refresh), ("Upload…", self.upload),
-                          ("Download…", self.download), ("New folder", self.new_folder), ("Delete", self.delete)]:
+                          ("Download…", self.download), ("Send to…", self.send), ("New folder", self.new_folder),
+                          ("Delete", self.delete)]:
             btn = ttk.Button(bar, text=text, command=cmd)
             btn.pack(side="left", padx=(0, 4))
             self.buttons.append(btn)
@@ -558,6 +559,26 @@ class ClientApp:
                             f"{result['elapsed']:.2f}s, checksum verified)")
 
         self.run(f"Downloading {entry['name']}…", task, done)
+
+    def send(self) -> None:
+        entry = self.selected()
+        if self.client is None or self.worker.busy:
+            return
+        if entry is None or entry["type"] != "file":
+            messagebox.showinfo("Send to…", "Select a file to send.", parent=self.root)
+            return
+        to = simpledialog.askstring(
+            "Send to…", f"Send {entry['name']} to which user?\n\nThey get their own copy in their "
+            f"Received folder; you keep yours.", parent=self.root)
+        if not to or not to.strip():
+            return
+        client, remote, to = self.client, remote_join(self.cwd, entry["name"]), to.strip()
+
+        def done(result: dict) -> None:
+            self.set_status(f"Sent {entry['name']} to {result['to']} "
+                            f"(saved in their {remote_parent(result['saved_as'])} folder)")
+
+        self.run(f"Sending {entry['name']} to {to}…", lambda: client.send(remote, to), done)
 
     def new_folder(self) -> None:
         if self.client is None or self.worker.busy:

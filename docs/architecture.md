@@ -57,6 +57,7 @@ releases its slot in a `finally` block.
 |---|---|
 | `UserStore._users` | `threading.Lock` around reads/writes; file saved via temp file + `os.replace`. |
 | Files on disk | `_PathLocks`: a non-blocking set of "busy" paths. Upload and delete of the same path are mutually exclusive; the loser gets `409`. |
+| Sending to another user | `SEND` claims a free name in the recipient's `Received/from-<sender>/` folder under the same per-path lock (`report.pdf`, else `report (2).pdf`, ...), copies to a hidden temp file, then renames atomically. Concurrent sends of one name all arrive under distinct names; none overwrites another. |
 | Upload visibility | Data is written to `.upload-<uuid>` then atomically renamed, so concurrent downloads see either the old or the new complete file, never a partial one. |
 | `MetricsRecorder` | One lock guards the active-client counter and CSV appends. |
 

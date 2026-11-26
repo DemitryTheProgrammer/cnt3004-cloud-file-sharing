@@ -145,6 +145,11 @@ class UserStore:
             self._save()
             return True
 
+    def exists(self, username: str) -> bool:
+        with self._lock:
+            self._refresh()
+            return username in self._users
+
     def usernames(self) -> list[str]:
         with self._lock:
             self._refresh()

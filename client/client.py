@@ -166,6 +166,15 @@ class FileShareClient:
     def delete(self, remote: str) -> None:
         self._call(request(Command.DELETE, path=remote))
 
+    def send(self, remote: str, to: str) -> dict:
+        """Send one of your files to another user.
+
+        The server copies it into their ``Received/from-<you>/`` folder; you keep
+        the original. Returns the server's reply, including ``saved_as`` (the
+        copy's path in the recipient's files).
+        """
+        return self._call(request(Command.SEND, path=remote, to=to))
+
     def list_dir(self, remote: str = "") -> list[dict]:
         return self._call(request(Command.DIR, path=remote))["entries"]
 
@@ -226,6 +235,15 @@ class Shell(cmd.Cmd):
         args = self._args(line)
         if args and self._run(self.client.delete, args[0]):
             print("deleted")
+
+    def do_send(self, line):
+        """send <remote> <username>  Send one of your files to another user."""
+        args = self._args(line)
+        if len(args) != 2:
+            return print("usage: send <remote> <username>")
+        res = self._run(self.client.send, args[0], args[1])
+        if res:
+            print(f"sent to {res['to']}; they'll find it at {res['saved_as']}")
 
     def do_dir(self, line):
         """dir [folder]  List a folder (default: your home)."""

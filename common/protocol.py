@@ -34,6 +34,7 @@ class Command(str, Enum):
     UPLOAD = "UPLOAD"
     DOWNLOAD = "DOWNLOAD"
     DELETE = "DELETE"
+    SEND = "SEND"
     DIR = "DIR"
     SUBFOLDER = "SUBFOLDER"
     QUIT = "QUIT"
