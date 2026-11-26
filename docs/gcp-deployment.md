@@ -75,6 +75,16 @@ sudo journalctl -u fileshare -f     # follow the live log
 .venv/bin/python -m server.auth add <username>   # new accounts work immediately
 ```
 
+Users can also create their own accounts from the client (**Create account…**). Because port 5050
+is open to the internet, set an invite code in `.env` and share it only with your users:
+
+```bash
+nano .env          # FS_REGISTRATION_CODE=<something only your users know>
+sudo systemctl restart fileshare
+```
+
+Set `FS_ALLOW_REGISTRATION=false` instead to turn self-registration off entirely.
+
 After changes are merged into `main`, update the VM with:
 
 ```bash

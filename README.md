@@ -54,7 +54,8 @@ Edit `.env` as needed (see [.env.example](.env.example) for every setting).
 
 | Task | Command |
 |---|---|
-| Add / reset a user | `python -m server.auth add <username>` |
+| Add / reset a user (admin, on the VM) | `python -m server.auth add <username>` |
+| Create your own account (command line) | `python -m client.client --register --user <username>` |
 | List / remove users | `python -m server.auth list` · `python -m server.auth remove <username>` |
 | Install the server on the VM (runs at boot) | `bash scripts/install-server.sh` |
 | Update the server on the VM | `bash scripts/update-server.sh` |
@@ -83,7 +84,8 @@ or `FS_SERVER_HOST` override it, e.g. `127.0.0.1` from a shell on the VM. Setup:
 ## Client app
 
 `python -m client.gui` opens a window already pointed at the central server: enter your username and
-password and **Connect**. It uses tkinter, which comes with Python on Windows and macOS (on
+password and **Connect**. New users click **Create account…**, choose a username and password, and
+enter the invite code if the server admin gave them one; they are logged in straight away. It uses tkinter, which comes with Python on Windows and macOS (on
 Debian/Ubuntu: `sudo apt-get install python3-tk`).
 
 The window lists your files and folders: double-click a folder to open it, use **Upload…** (several

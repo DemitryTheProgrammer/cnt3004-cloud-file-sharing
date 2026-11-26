@@ -40,7 +40,9 @@ def parse_env_file(path: Path) -> dict[str, str]:
         if len(value) >= 2 and value[0] in "\"'" and value[0] in value[1:]:
             value = value[1 : value.index(value[0], 1)]  # quoted: keep '#' literally
         else:
-            value = value.split(" #", 1)[0].split("\t#", 1)[0].strip()  # drop inline comment
+            # Drop an inline comment. A value that starts with '#' is all comment, e.g.
+            # "FS_REGISTRATION_CODE=   # optional" means an empty value.
+            value = "" if value.startswith("#") else value.split(" #", 1)[0].split("\t#", 1)[0].strip()
         values[key.strip()] = value
     return values
 
@@ -58,6 +60,8 @@ class Config:
     socket_timeout: float = 60.0
     log_level: str = "INFO"
     server_host: str = CENTRAL_SERVER_HOST  # where clients connect (not used by the server)
+    allow_registration: bool = True  # may clients create their own accounts?
+    registration_code: str = ""  # if set, new accounts must supply this invite code
 
     def validate(self) -> Config:
         if not 0 <= self.port <= 65535:  # 0 = OS-assigned (tests)
@@ -87,6 +91,17 @@ def _as_int(source: dict[str, str], key: str, default: int) -> int:
         raise ConfigError(f"{key} must be an integer") from exc
 
 
+def _as_bool(source: dict[str, str], key: str, default: bool) -> bool:
+    if key not in source:
+        return default
+    value = source[key].strip().lower()
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    raise ConfigError(f"{key} must be true or false")
+
+
 def _as_float(source: dict[str, str], key: str, default: float) -> float:
     try:
         return float(source[key]) if key in source else default
@@ -111,4 +126,6 @@ def load_config(env_file: Path | None = None, environ: dict[str, str] | None = N
         socket_timeout=_as_float(source, "FS_SOCKET_TIMEOUT", d.socket_timeout),
         log_level=source.get("FS_LOG_LEVEL", d.log_level).upper(),
         server_host=source.get("FS_SERVER_HOST", CENTRAL_SERVER_HOST).strip(),
+        allow_registration=_as_bool(source, "FS_ALLOW_REGISTRATION", d.allow_registration),
+        registration_code=source.get("FS_REGISTRATION_CODE", d.registration_code),
     ).validate()

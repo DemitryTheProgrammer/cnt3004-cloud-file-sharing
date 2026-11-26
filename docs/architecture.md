@@ -72,7 +72,10 @@ the path is replaced or unlinked mid-transfer.
 ## Security
 
 * Passwords stored only as salted PBKDF2-SHA256 (200 000 iterations); unknown users take the same time as wrong passwords.
-* Three failed logins close the connection.
+* Three failed logins (or wrong invite codes) close the connection.
+* Users can create their own accounts (`REGISTER`). Self-registration never replaces an existing account,
+  can be turned off (`FS_ALLOW_REGISTRATION=false`), and can require an invite code (`FS_REGISTRATION_CODE`),
+  which is recommended because the VM's port is reachable from the internet.
 * Each user is confined to `storage/<username>/`; `..` and escapes are rejected after path resolution.
 * Traffic is **not encrypted** (plain TCP). On GCP, restrict the firewall rule to known source IPs, or tunnel through SSH. TLS via `ssl.wrap_socket` is a possible extension.
 

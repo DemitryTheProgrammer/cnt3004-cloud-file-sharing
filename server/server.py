@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import hmac
 import logging
 import socket
 import threading
@@ -33,7 +34,7 @@ from common.protocol import (
     response,
     send_message,
 )
-from server.auth import UserStore
+from server.auth import UserExistsError, UserStore
 from server.file_manager import FileManager, FileManagerError
 
 log = logging.getLogger("fileshare.server")
@@ -52,6 +53,7 @@ class ClientHandler(threading.Thread):
         self.session = uuid.uuid4().hex[:8]
         self.user: str | None = None
         self.failed_auth = 0
+        self.registered = False
 
     # ------------------------------------------------------------------ loop
     def run(self) -> None:
@@ -97,6 +99,8 @@ class ClientHandler(threading.Thread):
             return False
         if cmd is Command.AUTH:
             return self.handle_auth(msg)
+        if cmd is Command.REGISTER:
+            return self.handle_register(msg)
         if self.user is None:
             send_message(self.conn, response(Status.AUTH_REQUIRED, "log in first"))
             return True
@@ -146,6 +150,40 @@ class ClientHandler(threading.Thread):
                     self.failed_auth, MAX_AUTH_ATTEMPTS)
         send_message(self.conn, response(Status.AUTH_FAILED, "invalid username or password"))
         return self.failed_auth < MAX_AUTH_ATTEMPTS
+
+    def handle_register(self, msg: dict) -> bool:
+        """Create an account and log in as it. Allowed once per connection, before logging in."""
+        cfg = self.server.config
+        username, password = str(msg.get("username", "")).strip(), str(msg.get("password", ""))
+        if not cfg.allow_registration:
+            send_message(self.conn, response(Status.REGISTRATION_CLOSED,
+                                             "this server does not allow creating accounts; ask the admin"))
+            return True
+        if self.user is not None or self.registered:
+            send_message(self.conn, response(Status.BAD_REQUEST, "log out before creating another account"))
+            return True
+        if cfg.registration_code and not hmac.compare_digest(
+                str(msg.get("code", "")).encode(), cfg.registration_code.encode()):
+            # A wrong invite code counts as a failed login attempt, to limit guessing.
+            self.failed_auth += 1
+            log.warning("[%s] registration with wrong invite code for %r (%d/%d)", self.session, username,
+                        self.failed_auth, MAX_AUTH_ATTEMPTS)
+            send_message(self.conn, response(Status.AUTH_FAILED, "invalid invite code"))
+            return self.failed_auth < MAX_AUTH_ATTEMPTS
+        try:
+            self.server.users.create_user(username, password)
+        except UserExistsError as exc:
+            send_message(self.conn, response(Status.CONFLICT, str(exc)))
+            return True
+        except ValueError as exc:
+            send_message(self.conn, response(Status.BAD_REQUEST, str(exc)))
+            return True
+        self.registered = True
+        self.user = username
+        self.server.files.home(username)
+        log.info("[%s] created account %s", self.session, username)
+        send_message(self.conn, response(Status.OK, f"account created; logged in as {username}"))
+        return True
 
     def handle_upload(self, msg: dict) -> tuple[int, Status]:
         size = msg.get("size")

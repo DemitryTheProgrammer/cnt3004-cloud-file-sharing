@@ -10,6 +10,7 @@ specification.
 from __future__ import annotations
 
 import json
+import re
 import socket
 import struct
 from enum import Enum, IntEnum
@@ -20,11 +21,16 @@ HEADER_PREFIX = struct.Struct("!I")
 MAX_HEADER_BYTES = 64 * 1024
 DEFAULT_CHUNK_SIZE = 64 * 1024
 
+# Account rules, checked by the server and (for instant feedback) by clients.
+USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
+MIN_PASSWORD_LENGTH = 8
+
 
 class Command(str, Enum):
     """Commands a client may send."""
 
     AUTH = "AUTH"
+    REGISTER = "REGISTER"
     UPLOAD = "UPLOAD"
     DOWNLOAD = "DOWNLOAD"
     DELETE = "DELETE"
@@ -47,6 +53,7 @@ class Status(IntEnum):
     AUTH_FAILED = 401
     AUTH_REQUIRED = 403
     NOT_FOUND = 404
+    REGISTRATION_CLOSED = 405
     CONFLICT = 409
     TOO_LARGE = 413
     CHECKSUM_MISMATCH = 422
