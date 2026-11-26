@@ -108,6 +108,14 @@ class FileShareClient:
         self._call(request(Command.AUTH, username=username, password=password))
         self.user = username
 
+    def register(self, username: str, password: str, code: str = "") -> None:
+        """Create a new account and log in as it.
+
+        ``code`` is the server's invite code, if it requires one.
+        """
+        self._call(request(Command.REGISTER, username=username, password=password, code=code))
+        self.user = username
+
     def upload(
         self,
         local: str | Path,
@@ -265,6 +273,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="server address (default: the central server, %(default)s)")
     parser.add_argument("--port", type=int, default=cfg.port)
     parser.add_argument("--user", "-u", default=os.environ.get("FS_USERNAME"))
+    parser.add_argument("--register", action="store_true",
+                        help="create a new account (asks for the password twice, and an invite code if needed)")
     parser.add_argument("command", nargs=argparse.REMAINDER,
                         help="optional one-shot command, e.g. 'upload file.txt'")
     args = parser.parse_args(argv)
@@ -272,13 +282,25 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("no server address: pass --host, or set CENTRAL_SERVER_HOST in common/config.py")
 
     user = args.user or input("Username: ")
-    password = os.environ.get("FS_PASSWORD") or getpass.getpass("Password: ")
+    if args.register:
+        password = getpass.getpass("Choose a password: ")
+        if getpass.getpass("Type it again: ") != password:
+            print("the passwords don't match", file=sys.stderr)
+            return 1
+        code = os.environ.get("FS_INVITE_CODE") or input("Invite code (press Enter if you weren't given one): ")
+    else:
+        password = os.environ.get("FS_PASSWORD") or getpass.getpass("Password: ")
     client = FileShareClient(args.host, args.port, timeout=cfg.socket_timeout, show_progress=True)
     try:
         client.connect()
-        client.login(user, password)
+        if args.register:
+            client.register(user, password, code)
+            print(f"account {user!r} created")
+        else:
+            client.login(user, password)
     except (OSError, ProtocolError, ClientError) as exc:
-        print(f"could not connect: {exc}", file=sys.stderr)
+        action = "could not create the account" if args.register else "could not connect"
+        print(f"{action}: {exc}", file=sys.stderr)
         return 1
     shell = Shell(client)
     try:

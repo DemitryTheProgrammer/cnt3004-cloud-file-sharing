@@ -20,14 +20,13 @@ import hmac
 import json
 import logging
 import os
-import re
 import sys
 import threading
 from pathlib import Path
 
+from common.protocol import MIN_PASSWORD_LENGTH, USERNAME_RE
+
 DEFAULT_ITERATIONS = 200_000
-USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
-MIN_PASSWORD_LENGTH = 8
 
 log = logging.getLogger("fileshare.auth")
 
@@ -48,6 +47,10 @@ def verify_password(password: str, record: dict) -> bool:
         return False
     actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
     return hmac.compare_digest(actual, expected)
+
+
+class UserExistsError(ValueError):
+    """Raised by :meth:`UserStore.create_user` when the username is taken."""
 
 
 class UserStore:
@@ -104,13 +107,33 @@ class UserStore:
             pass
         self._mtime_ns = self._stat_mtime()
 
-    def add_user(self, username: str, password: str) -> None:
+    @staticmethod
+    def _validate(username: str, password: str) -> None:
         if not USERNAME_RE.fullmatch(username):
             raise ValueError("username must be 1-32 chars of letters, digits, '_', '.', '-'")
         if len(password) < MIN_PASSWORD_LENGTH:
             raise ValueError(f"password must be at least {MIN_PASSWORD_LENGTH} characters")
+
+    def add_user(self, username: str, password: str) -> None:
+        """Create a user, or reset the password of an existing one (admin command)."""
+        self._validate(username, password)
         with self._lock:
             self._refresh()
+            self._users[username] = hash_password(password)
+            self._save()
+
+    def create_user(self, username: str, password: str) -> None:
+        """Create a new user; raise :class:`UserExistsError` if the name is taken.
+
+        Used for self-registration, so it must never replace an existing
+        account. The check and the save happen under one lock, so two clients
+        registering the same name at once cannot both succeed.
+        """
+        self._validate(username, password)
+        with self._lock:
+            self._refresh()
+            if username.lower() in {name.lower() for name in self._users}:
+                raise UserExistsError(f"the username {username!r} is already taken")
             self._users[username] = hash_password(password)
             self._save()
 

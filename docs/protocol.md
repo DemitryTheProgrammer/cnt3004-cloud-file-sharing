@@ -51,6 +51,7 @@ Response (server → client):
 | 401  | AUTH_FAILED        | Wrong username or password                               |
 | 403  | AUTH_REQUIRED      | Command sent before a successful `AUTH`                  |
 | 404  | NOT_FOUND          | File, folder, or parent folder does not exist            |
+| 405  | REGISTRATION_CLOSED| `REGISTER` sent to a server with account creation turned off |
 | 409  | CONFLICT           | Already exists, folder not empty, or path busy           |
 | 413  | TOO_LARGE          | Upload exceeds `FS_MAX_FILE_SIZE`                        |
 | 422  | CHECKSUM_MISMATCH  | SHA-256 of received data differs from the announced one  |
@@ -61,8 +62,9 @@ Response (server → client):
 1. Client connects. Server immediately sends a welcome:
    `{"status":200,"message":"welcome","version":1,"chunk_size":65536}`
    If the server is at `FS_MAX_CLIENTS`, it instead sends `500 "server busy"` and closes.
-2. Client sends `AUTH`. Every command except `AUTH` and `QUIT` returns `403` until it succeeds.
-   After **3** failed `AUTH` attempts the server closes the connection.
+2. Client sends `AUTH` (existing account) or `REGISTER` (new account). Every command except `AUTH`,
+   `REGISTER` and `QUIT` returns `403` until one succeeds. After **3** failed `AUTH` attempts or wrong
+   invite codes, the server closes the connection.
 3. Any number of commands.
 4. Client sends `QUIT`; server replies `200 "goodbye"` and closes. An idle connection is closed
    after `FS_SOCKET_TIMEOUT` seconds.
@@ -81,6 +83,20 @@ Response (server → client):
 → {"cmd":"AUTH","username":"alice","password":"..."}
 ← {"status":200,"message":"logged in as alice"}       | 401
 ```
+
+### REGISTER
+```json
+→ {"cmd":"REGISTER","username":"newuser","password":"...","code":"<invite code or empty>"}
+← {"status":200,"message":"account created; logged in as newuser"}   | 400 | 401 | 405 | 409
+```
+* Creates the account and logs the connection in as it; no separate `AUTH` is needed.
+* Usernames: 1-32 letters, digits, `_`, `.` or `-`. Passwords: at least 8 characters. Otherwise `400`.
+* `409` if the username is taken. Names that differ only in letter case count as taken, and an
+  existing account is never replaced. Two clients registering the same name at once: exactly one succeeds.
+* `405` if the server has `FS_ALLOW_REGISTRATION=false`.
+* If the server sets `FS_REGISTRATION_CODE`, `code` must match it, otherwise `401 invalid invite code`.
+  Wrong codes count toward the 3-attempt limit.
+* Allowed once per connection, and only before logging in (otherwise `400`).
 
 ### UPLOAD
 ```json

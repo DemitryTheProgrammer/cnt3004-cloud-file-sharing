@@ -26,7 +26,7 @@ from typing import Any
 from client.client import ClientError, FileShareClient
 from client.transfers import format_bytes
 from common.config import load_config
-from common.protocol import ProtocolError
+from common.protocol import MIN_PASSWORD_LENGTH, USERNAME_RE, ProtocolError
 
 # Remembers the last username (never the password). The server address is not
 # remembered: the app always starts on the central server (common/config.py).
@@ -71,6 +71,22 @@ def keep_extension(chosen: str | Path, name: str) -> Path:
     if not dest.suffix or dropped_last:
         return dest.with_name(dest.name + suffix)
     return dest
+
+
+def registration_problem(username: str, password: str, confirm: str) -> str | None:
+    """Check the create-account form before contacting the server; None if it looks fine.
+
+    The server checks the same rules again; this just gives instant feedback.
+    """
+    if not username:
+        return "Choose a username."
+    if not USERNAME_RE.fullmatch(username):
+        return "Usernames are 1-32 letters, digits, '_', '.' or '-' (no spaces)."
+    if len(password) < MIN_PASSWORD_LENGTH:
+        return f"Passwords need at least {MIN_PASSWORD_LENGTH} characters."
+    if password != confirm:
+        return "The two passwords don't match."
+    return None
 
 
 def describe_error(exc: BaseException) -> str:
@@ -164,6 +180,7 @@ class ClientApp:
         root.protocol("WM_DELETE_WINDOW", self.on_close)
 
         self.login_frame = self._build_login()
+        self.register_frame = self._build_register()
         self.main_frame = self._build_main()
         self.show_login()
         self._poll()
@@ -191,10 +208,48 @@ class ClientApp:
             if label == "Password":
                 self.pass_entry = entry
 
-        self.connect_btn = ttk.Button(frame, text="Connect", command=self.connect)
-        self.connect_btn.grid(row=5, column=1, sticky="e", pady=(12, 0))
+        buttons = ttk.Frame(frame)
+        buttons.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        ttk.Button(buttons, text="Create account…", command=self.show_register).pack(side="left")
+        self.connect_btn = ttk.Button(buttons, text="Connect", command=self.connect)
+        self.connect_btn.pack(side="right")
         self.login_status = ttk.Label(frame, text="", foreground="#b00020", wraplength=360)
         self.login_status.grid(row=6, column=0, columnspan=2, sticky="w", pady=(12, 0))
+        frame.columnconfigure(1, weight=1)
+        return frame
+
+    def _build_register(self) -> ttk.Frame:
+        frame = ttk.Frame(self.root, padding=24)
+        ttk.Label(frame, text="Create an account", font=("TkDefaultFont", 13, "bold")).grid(
+            row=0, column=0, columnspan=2, pady=(0, 4), sticky="w")
+        ttk.Label(frame, text=f"Usernames use letters, digits, '_', '.' or '-'. "
+                              f"Passwords need at least {MIN_PASSWORD_LENGTH} characters.",
+                  foreground="#555", wraplength=380).grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 12))
+
+        self.reg_user_var = tk.StringVar()
+        self.reg_pass_var = tk.StringVar()
+        self.reg_confirm_var = tk.StringVar()
+        self.reg_code_var = tk.StringVar()
+        fields = [("Username", self.reg_user_var, {}), ("Password", self.reg_pass_var, {"show": "•"}),
+                  ("Confirm password", self.reg_confirm_var, {"show": "•"}),
+                  ("Invite code", self.reg_code_var, {})]
+        for row, (label, var, opts) in enumerate(fields, start=2):
+            ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w", pady=4, padx=(0, 12))
+            entry = ttk.Entry(frame, textvariable=var, width=32, **opts)
+            entry.grid(row=row, column=1, sticky="ew", pady=4)
+            entry.bind("<Return>", lambda _e: self.register())
+            if label == "Username":
+                self.reg_user_entry = entry
+        ttk.Label(frame, text="Leave the invite code empty if you weren't given one.", foreground="#555").grid(
+            row=6, column=1, sticky="w")
+
+        buttons = ttk.Frame(frame)
+        buttons.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+        ttk.Button(buttons, text="Back to sign in", command=self.show_login).pack(side="left")
+        self.register_btn = ttk.Button(buttons, text="Create account", command=self.register)
+        self.register_btn.pack(side="right")
+        self.register_status = ttk.Label(frame, text="", foreground="#b00020", wraplength=380)
+        self.register_status.grid(row=8, column=0, columnspan=2, sticky="w", pady=(12, 0))
         frame.columnconfigure(1, weight=1)
         return frame
 
@@ -241,14 +296,26 @@ class ClientApp:
 
     def show_login(self) -> None:
         self.main_frame.pack_forget()
+        self.register_frame.pack_forget()
         self.login_frame.pack(fill="both", expand=True)
         self.root.title("File Share")
         self.pass_var.set("")
         self.connect_btn.state(["!disabled"])
         (self.pass_entry if self.user_var.get() else self.login_frame).focus_set()
 
+    def show_register(self) -> None:
+        self.login_frame.pack_forget()
+        self.register_frame.pack(fill="both", expand=True)
+        self.root.title("File Share — Create account")
+        for var in (self.reg_pass_var, self.reg_confirm_var):
+            var.set("")
+        self.register_status.configure(text="")
+        self.register_btn.state(["!disabled"])
+        self.reg_user_entry.focus_set()
+
     def show_main(self) -> None:
         self.login_frame.pack_forget()
+        self.register_frame.pack_forget()
         self.main_frame.pack(fill="both", expand=True)
         assert self.client is not None
         self.root.title(f"File Share — {self.client.user}@{self.client.host}")
@@ -308,27 +375,31 @@ class ClientApp:
         return self.entries.get(sel[0]) if sel else None
 
     # ------------------------------------------------------------- actions
-    def connect(self) -> None:
-        host, user, password = self.host_var.get().strip(), self.user_var.get().strip(), self.pass_var.get()
+    def _server(self, status: ttk.Label) -> tuple[str, int] | None:
+        """The server address from the sign-in form, or None (with a message) if it's unusable."""
+        host = self.host_var.get().strip()
         try:
             port = int(self.port_var.get())
         except ValueError:
-            self.login_status.configure(text="Port must be a number.")
-            return
+            status.configure(text="Port must be a number.", foreground="#b00020")
+            return None
         if not host:
-            self.login_status.configure(text="No server address. Ask the server admin for it.")
-            return
-        if not user or not password:
-            self.login_status.configure(text="Enter your username and password.")
-            return
-        self.connect_btn.state(["disabled"])
-        self.login_status.configure(text=f"Connecting to {host}:{port}…", foreground="")
+            status.configure(text="No server address. Ask the server admin for it.", foreground="#b00020")
+            return None
+        return host, port
+
+    def _open_session(self, server: tuple[str, int], user: str, sign_in: Callable[[FileShareClient], None],
+                      button: ttk.Button, status: ttk.Label) -> None:
+        """Connect, run ``sign_in`` (log in or register) on the worker, then show the files."""
+        host, port = server
+        button.state(["disabled"])
+        status.configure(text=f"Connecting to {host}:{port}…", foreground="")
 
         def task() -> FileShareClient:
             client = FileShareClient(host, port, timeout=15)
             try:
                 client.connect()
-                client.login(user, password)
+                sign_in(client)
             except BaseException:
                 if client.sock is not None:
                     client.sock.close()
@@ -338,16 +409,42 @@ class ClientApp:
 
         def done(client: FileShareClient) -> None:
             self.client = client
+            self.user_var.set(user)
             save_settings({"user": user})
             self.cwd = ""
             self.show_main()
             self.refresh()
 
         def failed(exc: BaseException) -> None:
-            self.connect_btn.state(["!disabled"])
-            self.login_status.configure(text=describe_error(exc), foreground="#b00020")
+            button.state(["!disabled"])
+            status.configure(text=describe_error(exc), foreground="#b00020")
 
         self.worker.submit(task, done, failed)
+
+    def connect(self) -> None:
+        server = self._server(self.login_status)
+        if server is None:
+            return
+        user, password = self.user_var.get().strip(), self.pass_var.get()
+        if not user or not password:
+            self.login_status.configure(text="Enter your username and password.", foreground="#b00020")
+            return
+        self._open_session(server, user, lambda c: c.login(user, password), self.connect_btn, self.login_status)
+
+    def register(self) -> None:
+        if self.worker.busy:
+            return
+        status = self.register_status
+        server = self._server(status)
+        if server is None:
+            return
+        user, password = self.reg_user_var.get().strip(), self.reg_pass_var.get()
+        code = self.reg_code_var.get().strip()
+        problem = registration_problem(user, password, self.reg_confirm_var.get())
+        if problem:
+            status.configure(text=problem, foreground="#b00020")
+            return
+        self._open_session(server, user, lambda c: c.register(user, password, code), self.register_btn, status)
 
     def disconnect(self) -> None:
         client = self.client

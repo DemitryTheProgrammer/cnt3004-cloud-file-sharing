@@ -75,3 +75,13 @@ def test_download_keeps_the_file_extension(tmp_path):
 def test_save_dialog_offers_the_files_own_type_first():
     assert save_dialog_types("photo.jpg") == [("JPG file", "*.jpg"), ("All files", "*.*")]
     assert save_dialog_types("Makefile") == [("All files", "*.*")]
+
+
+def test_create_account_form_checks():
+    from client.gui import registration_problem
+
+    assert registration_problem("", "long-password", "long-password") == "Choose a username."
+    assert "no spaces" in registration_problem("two words", "long-password", "long-password")
+    assert "at least 8" in registration_problem("newuser", "short", "short")
+    assert "don't match" in registration_problem("newuser", "long-password", "long-passw0rd")
+    assert registration_problem("newuser", "long-password", "long-password") is None
