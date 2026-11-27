@@ -63,8 +63,8 @@ Response (server → client):
    `{"status":200,"message":"welcome","version":1,"chunk_size":65536}`
    If the server is at `FS_MAX_CLIENTS`, it instead sends `500 "server busy"` and closes.
 2. Client sends `AUTH` (existing account) or `REGISTER` (new account). Every command except `AUTH`,
-   `REGISTER` and `QUIT` returns `403` until one succeeds. After **3** failed `AUTH` attempts or wrong
-   invite codes, the server closes the connection.
+   `REGISTER` and `QUIT` returns `403` until one succeeds. After **3** failed `AUTH` attempts the
+   server closes the connection.
 3. Any number of commands.
 4. Client sends `QUIT`; server replies `200 "goodbye"` and closes. An idle connection is closed
    after `FS_SOCKET_TIMEOUT` seconds.
@@ -87,16 +87,14 @@ Response (server → client):
 
 ### REGISTER
 ```json
-→ {"cmd":"REGISTER","username":"newuser","password":"...","code":"<invite code or empty>"}
-← {"status":200,"message":"account created; logged in as newuser"}   | 400 | 401 | 405 | 409
+→ {"cmd":"REGISTER","username":"newuser","password":"..."}
+← {"status":200,"message":"account created; logged in as newuser"}   | 400 | 405 | 409
 ```
 * Creates the account and logs the connection in as it; no separate `AUTH` is needed.
 * Usernames: 1-32 letters, digits, `_`, `.` or `-`. Passwords: at least 8 characters. Otherwise `400`.
 * `409` if the username is taken. Names that differ only in letter case count as taken, and an
   existing account is never replaced. Two clients registering the same name at once: exactly one succeeds.
 * `405` if the server has `FS_ALLOW_REGISTRATION=false`.
-* If the server sets `FS_REGISTRATION_CODE`, `code` must match it, otherwise `401 invalid invite code`.
-  Wrong codes count toward the 3-attempt limit.
 * Allowed once per connection, and only before logging in (otherwise `400`).
 
 ### UPLOAD

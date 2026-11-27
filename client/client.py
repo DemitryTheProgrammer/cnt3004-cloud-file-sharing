@@ -108,12 +108,9 @@ class FileShareClient:
         self._call(request(Command.AUTH, username=username, password=password))
         self.user = username
 
-    def register(self, username: str, password: str, code: str = "") -> None:
-        """Create a new account and log in as it.
-
-        ``code`` is the server's invite code, if it requires one.
-        """
-        self._call(request(Command.REGISTER, username=username, password=password, code=code))
+    def register(self, username: str, password: str) -> None:
+        """Create a new account and log in as it."""
+        self._call(request(Command.REGISTER, username=username, password=password))
         self.user = username
 
     def upload(
@@ -292,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=cfg.port)
     parser.add_argument("--user", "-u", default=os.environ.get("FS_USERNAME"))
     parser.add_argument("--register", action="store_true",
-                        help="create a new account (asks for the password twice, and an invite code if needed)")
+                        help="create a new account (asks for the password twice)")
     parser.add_argument("command", nargs=argparse.REMAINDER,
                         help="optional one-shot command, e.g. 'upload file.txt'")
     args = parser.parse_args(argv)
@@ -305,14 +302,13 @@ def main(argv: list[str] | None = None) -> int:
         if getpass.getpass("Type it again: ") != password:
             print("the passwords don't match", file=sys.stderr)
             return 1
-        code = os.environ.get("FS_INVITE_CODE") or input("Invite code (press Enter if you weren't given one): ")
     else:
         password = os.environ.get("FS_PASSWORD") or getpass.getpass("Password: ")
     client = FileShareClient(args.host, args.port, timeout=cfg.socket_timeout, show_progress=True)
     try:
         client.connect()
         if args.register:
-            client.register(user, password, code)
+            client.register(user, password)
             print(f"account {user!r} created")
         else:
             client.login(user, password)

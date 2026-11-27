@@ -85,8 +85,8 @@ or `FS_SERVER_HOST` override it, e.g. `127.0.0.1` from a shell on the VM. Setup:
 ## Client app
 
 `python -m client.gui` opens a window already pointed at the central server: enter your username and
-password and **Connect**. New users click **Create account…**, choose a username and password, and
-enter the invite code if the server admin gave them one; they are logged in straight away. It uses tkinter, which comes with Python on Windows and macOS (on
+password and **Connect**. New users click **Create account…** and choose a username and password; they are logged in
+straight away. It uses tkinter, which comes with Python on Windows and macOS (on
 Debian/Ubuntu: `sudo apt-get install python3-tk`).
 
 The window lists your files and folders: double-click a folder to open it, use **Upload…** (several

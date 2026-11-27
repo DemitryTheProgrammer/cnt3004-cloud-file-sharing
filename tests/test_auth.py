@@ -158,37 +158,6 @@ def test_registration_can_be_turned_off(config):
         srv.shutdown()
 
 
-def test_invite_code_is_required_when_set(config):
-    from client.client import FileShareClient
-
-    srv = _server_with(config, registration_code="class-of-2026")
-    try:
-        with FileShareClient(*srv.address) as client:
-            for wrong in ("", "guess"):
-                with pytest.raises(ClientError) as info:
-                    client.register("someone", "long-password", code=wrong)
-                assert info.value.status == Status.AUTH_FAILED
-            client.register("someone", "long-password", code="class-of-2026")
-        assert srv.users.usernames() == ["someone"]
-    finally:
-        srv.shutdown()
-
-
-def test_wrong_invite_codes_count_as_failed_logins(config):
-    from client.client import FileShareClient
-
-    srv = _server_with(config, registration_code="secret-code")
-    try:
-        client = FileShareClient(*srv.address).connect()
-        for _ in range(3):
-            send_message(client.sock, request(Command.REGISTER, username="x1", password="long-password", code="no"))
-            assert recv_message(client.sock)["status"] == Status.AUTH_FAILED
-        assert client.sock.recv(1) == b""  # disconnected after 3 wrong codes
-        client.sock.close()
-    finally:
-        srv.shutdown()
-
-
 def test_concurrent_registrations_of_one_name_only_one_wins(make_client):
     import threading
 

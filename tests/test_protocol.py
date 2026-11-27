@@ -87,7 +87,6 @@ def test_env_example_loads():
     values = parse_env_file(PROJECT_ROOT / ".env.example")
     assert values["FS_PORT"] == "5050"
     assert values["FS_STORAGE_DIR"] == "storage"
-    assert values["FS_REGISTRATION_CODE"] == ""  # empty value followed only by a comment
     load_config(PROJECT_ROOT / ".env.example", environ={})
 
 
@@ -119,5 +118,5 @@ def test_cli_client_explains_a_missing_server_address(tmp_path, monkeypatch, cap
 
 def test_empty_value_with_comment_is_empty(tmp_path):
     env = tmp_path / ".env"
-    env.write_text("FS_REGISTRATION_CODE=        # optional invite code\nFS_HOST=   0.0.0.0  # all\n")
-    assert parse_env_file(env) == {"FS_REGISTRATION_CODE": "", "FS_HOST": "0.0.0.0"}
+    env.write_text("FS_SERVER_HOST=        # optional override\nFS_HOST=   0.0.0.0  # all\n")
+    assert parse_env_file(env) == {"FS_SERVER_HOST": "", "FS_HOST": "0.0.0.0"}
