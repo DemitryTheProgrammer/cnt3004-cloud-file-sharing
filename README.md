@@ -9,8 +9,8 @@ with authenticated client access and network performance analysis.
 |---|---|---|
 | `Demitry Box-Louine` | `DemitryTheProgrammer` | `Server Designer` |
 | `Evan Owens` | `EGO18` | `Client Designer` |
-| `<Name 3>` | `<handle>` | |
-| `<Name 4>` | `<handle>` | |
+| `Magdalene Symanski` | `Network Analysis Designer` | |
+| `Luke Vitta` | `Data Reporter` | |
 
 Individual contributions: [docs/contributions.md](docs/contributions.md).
 
