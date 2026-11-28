@@ -27,6 +27,8 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from typing_extensions import Self
 
+from analysis.metrics import MetricsRecorder
+from analysis.report import main as generate_report
 from client.transfers import ProgressBar, ProgressCallback, format_bytes, receive_file, send_file, sha256_file
 from common.config import load_config
 from common.protocol import (
@@ -59,6 +61,7 @@ class FileShareClient:
         self.sock: socket.socket | None = None
         self.chunk_size = DEFAULT_CHUNK_SIZE
         self.user: str | None = None
+        self.recorder = MetricsRecorder("results/raw", source="client")
 
     # ------------------------------------------------------------ connection
     def connect(self) -> FileShareClient:
@@ -108,9 +111,12 @@ class FileShareClient:
         self._call(request(Command.AUTH, username=username, password=password))
         self.user = username
 
-    def register(self, username: str, password: str) -> None:
-        """Create a new account and log in as it."""
-        self._call(request(Command.REGISTER, username=username, password=password))
+    def register(self, username: str, password: str, code: str = "") -> None:
+        """Create a new account and log in as it.
+
+        ``code`` is the server's invite code, if it requires one.
+        """
+        self._call(request(Command.REGISTER, username=username, password=password, code=code))
         self.user = username
 
     def upload(
@@ -136,6 +142,16 @@ class FileShareClient:
         send_file(self.sock, local, size, self.chunk_size, progress or self._progress(f"up   {local.name}"))
         result = self._expect_ok(recv_message(self.sock))
         result["elapsed"] = time.perf_counter() - start
+        self.recorder.record(
+            session=f"{self.host}:{self.port}",
+            user=self.user or "",
+            command="UPLOAD",
+            status=200,
+            num_bytes=size,
+            duration_s=result["elapsed"],
+            active_clients=1,
+            note=remote,
+        )
         return result
 
     def download(
@@ -157,8 +173,19 @@ class FileShareClient:
         if trailer.get("sha256") != digest:
             local.unlink(missing_ok=True)
             raise ClientError(Status.CHECKSUM_MISMATCH, "downloaded file failed SHA-256 check")
+        elapsed = time.perf_counter() - start
+        self.recorder.record(
+            session=f"{self.host}:{self.port}",
+            user=self.user or "",
+            command="DOWNLOAD",
+            status=200,
+            num_bytes=size,
+            duration_s=elapsed,
+            active_clients=1,
+            note=remote,
+        )
         return {"size": size, "sha256": digest, "path": str(local),
-                "elapsed": time.perf_counter() - start}
+                "elapsed": elapsed}
 
     def delete(self, remote: str) -> None:
         self._call(request(Command.DELETE, path=remote))
@@ -270,6 +297,15 @@ class Shell(cmd.Cmd):
         if args and self._run(self.client.rmdir, args[0], recursive):
             print("deleted")
 
+    def do_report(self, line):
+        """report  Generate summary CSV and charts from collected client metrics."""
+        old_argv = sys.argv
+        try:
+            sys.argv = ["report.py", self.client.recorder.path, "--out", "results", "--source", "client"]
+            generate_report()
+        finally:
+            sys.argv = old_argv
+
     def do_quit(self, line):
         """quit  Disconnect and exit."""
         return True
@@ -289,7 +325,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=cfg.port)
     parser.add_argument("--user", "-u", default=os.environ.get("FS_USERNAME"))
     parser.add_argument("--register", action="store_true",
-                        help="create a new account (asks for the password twice)")
+                        help="create a new account (asks for the password twice, and an invite code if needed)")
     parser.add_argument("command", nargs=argparse.REMAINDER,
                         help="optional one-shot command, e.g. 'upload file.txt'")
     args = parser.parse_args(argv)
@@ -302,13 +338,14 @@ def main(argv: list[str] | None = None) -> int:
         if getpass.getpass("Type it again: ") != password:
             print("the passwords don't match", file=sys.stderr)
             return 1
+        code = os.environ.get("FS_INVITE_CODE") or input("Invite code (press Enter if you weren't given one): ")
     else:
         password = os.environ.get("FS_PASSWORD") or getpass.getpass("Password: ")
     client = FileShareClient(args.host, args.port, timeout=cfg.socket_timeout, show_progress=True)
     try:
         client.connect()
         if args.register:
-            client.register(user, password)
+            client.register(user, password, code)
             print(f"account {user!r} created")
         else:
             client.login(user, password)
