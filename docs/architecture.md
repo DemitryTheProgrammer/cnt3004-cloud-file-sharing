@@ -4,9 +4,9 @@
 
 ```
             ┌────────────────────── client machine ──────────────────────┐
+            │ client/gui.py      desktop app                             │
             │ client/client.py   CLI shell + FileShareClient API         │
             │ client/transfers.py chunked send/receive, progress, SHA-256│
-            │ scripts/run_experiments.py  N concurrent FileShareClients  │
             └──────────────────────────────┬─────────────────────────────┘
                                            │ TCP :5050  (common/protocol.py)
             ┌──────────────── Compute Engine VM ───────┴─────────────────┐
@@ -14,24 +14,20 @@
             │   FileShareServer ── accept loop (main thread)             │
             │       └─ ClientHandler thread per connection               │
             │            ├─ server/auth.py        UserStore (users.json) │
-            │            ├─ server/file_manager.py FileManager (storage/)│
-            │            └─ analysis/metrics.py   MetricsRecorder (CSV)  │
+            │            └─ server/file_manager.py FileManager (storage/)│
             └────────────────────────────────────────────────────────────┘
-   offline:  analysis/report.py  results/raw/*.csv → summary.csv + charts
 ```
 
 | Module | Responsibility |
 |---|---|
 | `common/protocol.py` | Framing (`send_message`/`recv_message`), `Command`, `Status`, error types. Shared verbatim by both sides. |
 | `common/config.py` | Reads `.env` + environment into a validated, immutable `Config`. |
-| `server/server.py` | Binds the socket, enforces the client limit, spawns one `ClientHandler` thread per connection, dispatches commands, records metrics. |
+| `server/server.py` | Binds the socket, enforces the client limit, spawns one `ClientHandler` thread per connection, dispatches commands. |
 | `server/auth.py` | PBKDF2-SHA256 password hashing, constant-time verification, account CLI. |
 | `server/file_manager.py` | Path sandboxing, atomic uploads, downloads, delete, directory listing, subfolders, per-path locks. |
 | `client/client.py` | `FileShareClient` (programmatic API) and an interactive `cmd.Cmd` shell. |
 | `client/gui.py` | tkinter client app: login form, file browser, upload/download with a progress bar. |
 | `client/transfers.py` | Chunked file I/O over sockets, progress bar, hashing. |
-| `analysis/metrics.py` | Thread-safe CSV recorder and active-connection gauge; created at server start. |
-| `analysis/report.py` | Groups measurements by command/size/concurrency, computes statistics, plots charts. |
 
 ## Threading model
 
@@ -44,7 +40,7 @@ Why threads rather than `asyncio` or processes:
 * File transfer is I/O-bound; CPython releases the GIL during socket and file I/O, so
   threads overlap transfers well.
 * Blocking code is simpler to read and reason about for a course project.
-* A per-client thread maps directly onto the "concurrent clients" experiments.
+* A per-client thread maps directly onto "several clients connected at once".
 
 **Admission control.** A `BoundedSemaphore(FS_MAX_CLIENTS)` is acquired without
 blocking before a handler starts. If none is available the client gets `500 server busy`
@@ -59,7 +55,6 @@ releases its slot in a `finally` block.
 | Files on disk | `_PathLocks`: a non-blocking set of "busy" paths. Upload and delete of the same path are mutually exclusive; the loser gets `409`. |
 | Sending to another user | `SEND` claims a free name in the recipient's `Received/from-<sender>/` folder under the same per-path lock (`report.pdf`, else `report (2).pdf`, ...), copies to a hidden temp file, then renames atomically. Concurrent sends of one name all arrive under distinct names; none overwrites another. |
 | Upload visibility | Data is written to `.upload-<uuid>` then atomically renamed, so concurrent downloads see either the old or the new complete file, never a partial one. |
-| `MetricsRecorder` | One lock guards the active-client counter and CSV appends. |
 
 Downloads take no lock: on POSIX an open file handle keeps reading the old inode even if
 the path is replaced or unlinked mid-transfer.

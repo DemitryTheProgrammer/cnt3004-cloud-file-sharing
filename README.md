@@ -2,7 +2,10 @@
 
 A multithreaded Python file-sharing system. One central server runs on a Google Cloud Compute Engine
 VM; users connect from their own computers with a desktop app or a command-line client to upload,
-download, organize and share files, and every transfer is measured for network performance analysis.
+download, organize and share files.
+
+> **Network performance analysis** (measuring transfers and reporting the results) is not in the
+> repository yet; it is being built separately by the Network Analysis Designer and Data Reporter.
 
 ## Team
 
@@ -34,8 +37,6 @@ Individual contributions: [docs/contributions.md](docs/contributions.md).
   - Every upload and download is checked end to end with SHA-256.
   - An upload only appears once it is complete, so an interrupted transfer never leaves a partial file.
   - Concurrent clients never overwrite each other's work.
-- **Performance analysis:** the server and the experiment script record every transfer to CSV, and a
-  report script turns them into summary statistics and charts.
 
 ## How it fits together
 
@@ -43,10 +44,9 @@ Individual contributions: [docs/contributions.md](docs/contributions.md).
   Your computer                                   Google Cloud (Compute Engine VM)
   ─────────────                                   ────────────────────────────────
   python -m client.gui     ─┐                     server/server.py  (systemd service "fileshare")
-  python -m client.client  ─┼── TCP 34.59.142.228:5050 ──►  one thread per client
-  scripts/run_experiments  ─┘                       ├─ server/auth.py          accounts (users.json)
-                                                    ├─ server/file_manager.py  storage/<username>/
-                                                    └─ analysis/metrics.py     results/raw/*.csv
+  python -m client.client  ─┴── TCP 34.59.142.228:5050 ──►  one thread per client
+                                                    ├─ server/auth.py          accounts (users.json)
+                                                    └─ server/file_manager.py  storage/<username>/
 ```
 
 The client and server speak a small protocol: length-prefixed JSON messages, with file bytes sent raw
@@ -142,7 +142,7 @@ connects somewhere other than the central server, e.g. `127.0.0.1` from a shell 
 ## Testing through a client
 
 Work through these in order, from your own computer, and note each result (a screenshot is fine) for
-the report. The full plan, with measurement definitions, is in
+the report. The automated tests and a shorter command-line checklist are in
 [docs/testing-plan.md](docs/testing-plan.md).
 
 **Before you start:** make test files of known sizes, from the top-level folder:
@@ -224,31 +224,6 @@ thread-per-client design working. That log is a good screenshot for the report.
 | Server restart | On the VM: `sudo systemctl restart fileshare`, then reconnect | All your files are still there |
 | VM reboot | On the VM: `sudo reboot`, wait about a minute, connect without touching the VM | The server came back on its own |
 
-### 7. Performance measurements
-
-The experiment script connects to the central server and runs every combination of file size and
-number of simultaneous clients:
-
-```powershell
-$env:FS_PASSWORD = "<your password>"
-```
-
-```powershell
-python scripts\run_experiments.py --user <username> --files (Get-ChildItem test_files\*.bin) --concurrency 1 2 4 8 --repeats 3
-```
-
-Leave `test_100MiB.bin` out of the first run; at 8 clients it takes a long time. Then make the summary
-table and charts (this needs `pip install matplotlib`):
-
-```powershell
-python -m analysis.report (Get-ChildItem results\raw\client-*.csv) --out results
-```
-
-`results\summary.csv` and the `.png` charts show throughput against file size and against the number
-of clients. For the report, also record your connection (Wi-Fi or wired), the time of day, and the VM's
-machine type. The server's own timings are in `results/raw/` on the VM; copy them back with
-`gcloud compute scp` (see [docs/gcp-deployment.md](docs/gcp-deployment.md)).
-
 ### If something goes wrong
 
 | What you see | Cause and fix |
@@ -294,7 +269,7 @@ Settings live in `.env` (copied from [.env.example](.env.example)); restart the 
 | `FS_MAX_FILE_SIZE` | `1073741824` | Largest upload, in bytes (1 GiB) |
 | `FS_CHUNK_SIZE` | `65536` | Transfer chunk size, in bytes |
 | `FS_SOCKET_TIMEOUT` | `60` | Seconds of inactivity before a client is disconnected |
-| `FS_STORAGE_DIR`, `FS_USERS_FILE`, `FS_METRICS_DIR` | `storage`, `users.json`, `results/raw` | Where files, accounts and measurements are kept |
+| `FS_STORAGE_DIR`, `FS_USERS_FILE` | `storage`, `users.json` | Where files and accounts are kept |
 | `FS_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 
 **Security:** traffic is not encrypted, and anyone who can reach port 5050 can create an account. To
@@ -321,18 +296,17 @@ Branching, commit and review conventions: [CONTRIBUTING.md](CONTRIBUTING.md).
 | `server/` | `server.py` (accept loop, client threads), `auth.py` (accounts), `file_manager.py` (file operations, sharing) |
 | `client/` | `gui.py` (desktop app), `client.py` (command-line client and API), `transfers.py` (chunked transfers, progress) |
 | `common/` | `protocol.py` (message format, commands, status codes), `config.py` (settings, central server address) |
-| `analysis/` | `metrics.py` (measurement collection), `report.py` (summaries and charts) |
-| `scripts/` | `setup.sh`, `install-server.sh`, `update-server.sh`, `generate_test_files.py`, `run_experiments.py` |
+| `scripts/` | `setup.sh`, `install-server.sh`, `update-server.sh`, `generate_test_files.py` |
 | `tests/` | pytest suite |
 | `docs/` | Architecture, protocol, deployment, testing plan, contributions, problem log |
-| `results/`, `report/` | Selected measurements and charts; the written report and presentation |
+| `report/` | The written report and presentation |
 
 ## Documentation
 
 - [Architecture and threading](docs/architecture.md)
 - [Protocol specification](docs/protocol.md)
 - [GCP deployment](docs/gcp-deployment.md)
-- [Testing plan and measurement definitions](docs/testing-plan.md)
+- [Testing plan](docs/testing-plan.md)
 - [Problem log](docs/problem-log.md)
 - [Contributions](docs/contributions.md)
 - [Contributing](CONTRIBUTING.md)

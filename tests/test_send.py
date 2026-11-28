@@ -139,19 +139,6 @@ def test_concurrent_sends_of_one_name_all_arrive(make_client, server, tmp_path):
         assert [e["name"] for e in bob.list_dir(f"Received/from-user{i}")] == ["data.bin"]
 
 
-def test_send_is_recorded_in_metrics(client, alice_file, server):
-    import time
-
-    client.send("report.pdf", "bob")
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline:
-        rows = server.metrics.path.read_text().splitlines()
-        if any(f",SEND,200,{alice_file.stat().st_size}," in r for r in rows):
-            break
-        time.sleep(0.01)
-    assert any(f",SEND,200,{alice_file.stat().st_size}," in r for r in rows)
-
-
 def test_a_file_named_received_gives_a_clear_error(tmp_path):
     fm = FileManager(tmp_path, max_file_size=1000)
     (fm.home("alice") / "a.txt").write_text("hi")

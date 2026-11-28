@@ -53,7 +53,6 @@ class Config:
     port: int = 5050
     storage_dir: Path = PROJECT_ROOT / "storage"
     users_file: Path = PROJECT_ROOT / "users.json"
-    metrics_dir: Path = PROJECT_ROOT / "results" / "raw"
     max_clients: int = 32
     chunk_size: int = 64 * 1024
     max_file_size: int = 1024 * 1024 * 1024
@@ -118,7 +117,6 @@ def load_config(env_file: Path | None = None, environ: dict[str, str] | None = N
         port=_as_int(source, "FS_PORT", d.port),
         storage_dir=_resolve_path(source["FS_STORAGE_DIR"]) if "FS_STORAGE_DIR" in source else d.storage_dir,
         users_file=_resolve_path(source["FS_USERS_FILE"]) if "FS_USERS_FILE" in source else d.users_file,
-        metrics_dir=_resolve_path(source["FS_METRICS_DIR"]) if "FS_METRICS_DIR" in source else d.metrics_dir,
         max_clients=_as_int(source, "FS_MAX_CLIENTS", d.max_clients),
         chunk_size=_as_int(source, "FS_CHUNK_SIZE", d.chunk_size),
         max_file_size=_as_int(source, "FS_MAX_FILE_SIZE", d.max_file_size),

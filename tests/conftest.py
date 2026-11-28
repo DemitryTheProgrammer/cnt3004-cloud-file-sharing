@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from analysis.metrics import MetricsRecorder
 from client.client import FileShareClient
 from common.config import Config
 from server.server import FileShareServer
@@ -23,7 +22,6 @@ def config(tmp_path: Path) -> Config:
         port=0,
         storage_dir=tmp_path / "storage",
         users_file=tmp_path / "users.json",
-        metrics_dir=tmp_path / "metrics",
         max_clients=16,
         chunk_size=4096,
         max_file_size=10 * 1024 * 1024,
@@ -34,7 +32,7 @@ def config(tmp_path: Path) -> Config:
 @pytest.fixture
 def server(config: Config):
     logging.getLogger("fileshare").setLevel(logging.WARNING)
-    srv = FileShareServer(config, metrics=MetricsRecorder(config.metrics_dir, source="server"))
+    srv = FileShareServer(config)
     srv.users.add_user(USERNAME, PASSWORD)
     srv.users.add_user("bob", "another-password")
     srv.start_background()

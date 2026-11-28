@@ -16,7 +16,7 @@ else
 fi
 
 [[ -f .env ]] || { cp .env.example .env; echo "created .env from .env.example; edit it before running"; }
-mkdir -p storage results/raw test_files
+mkdir -p storage test_files
 
 echo
 echo "Setup complete. Next steps:"
