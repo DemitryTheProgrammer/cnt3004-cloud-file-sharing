@@ -41,7 +41,7 @@ def parse_env_file(path: Path) -> dict[str, str]:
             value = value[1 : value.index(value[0], 1)]  # quoted: keep '#' literally
         else:
             # Drop an inline comment. A value that starts with '#' is all comment, e.g.
-            # "FS_REGISTRATION_CODE=   # optional" means an empty value.
+            # "FS_SERVER_HOST=   # optional" means an empty value.
             value = "" if value.startswith("#") else value.split(" #", 1)[0].split("\t#", 1)[0].strip()
         values[key.strip()] = value
     return values
@@ -61,7 +61,6 @@ class Config:
     log_level: str = "INFO"
     server_host: str = CENTRAL_SERVER_HOST  # where clients connect (not used by the server)
     allow_registration: bool = True  # may clients create their own accounts?
-    registration_code: str = ""  # if set, new accounts must supply this invite code
 
     def validate(self) -> Config:
         if not 0 <= self.port <= 65535:  # 0 = OS-assigned (tests)
@@ -127,5 +126,4 @@ def load_config(env_file: Path | None = None, environ: dict[str, str] | None = N
         log_level=source.get("FS_LOG_LEVEL", d.log_level).upper(),
         server_host=source.get("FS_SERVER_HOST", CENTRAL_SERVER_HOST).strip(),
         allow_registration=_as_bool(source, "FS_ALLOW_REGISTRATION", d.allow_registration),
-        registration_code=source.get("FS_REGISTRATION_CODE", d.registration_code),
     ).validate()
