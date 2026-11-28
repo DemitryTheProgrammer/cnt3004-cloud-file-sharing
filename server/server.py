@@ -14,12 +14,17 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import hmac
 import logging
 import socket
+import sys
 import threading
+import time
 import uuid
 from typing import Any
 
+from analysis.metrics import MetricsRecorder
+from analysis.report import main as generate_report
 from common.config import Config, load_config
 from common.protocol import (
     PROTOCOL_VERSION,
@@ -56,6 +61,8 @@ class ClientHandler(threading.Thread):
     # ------------------------------------------------------------------ loop
     def run(self) -> None:
         cfg = self.server.config
+        metrics = self.server.metrics
+        metrics.client_connected()
         log.info("[%s] connected from %s:%s", self.session, *self.addr)
         try:
             self.conn.settimeout(cfg.socket_timeout)
@@ -74,6 +81,7 @@ class ClientHandler(threading.Thread):
         except (ProtocolError, OSError) as exc:
             log.warning("[%s] connection error: %s", self.session, exc)
         finally:
+            metrics.client_disconnected()
             try:
                 self.conn.close()
             finally:
@@ -109,6 +117,7 @@ class ClientHandler(threading.Thread):
             Command.SUBFOLDER: self.handle_subfolder,
         }[cmd]
         num_bytes, status = 0, Status.SERVER_ERROR
+        start = time.perf_counter()
         try:
             num_bytes, status = handler(msg)
         except FileManagerError as exc:
@@ -119,7 +128,17 @@ class ClientHandler(threading.Thread):
         except Exception:  # keep the thread alive on unexpected bugs
             log.exception("[%s] error handling %s", self.session, cmd.value)
             send_message(self.conn, response(Status.SERVER_ERROR, "internal server error"))
-        log.info("[%s] %s %s -> %s (%d bytes)", self.session, self.user, cmd.value, int(status), num_bytes)
+        elapsed = time.perf_counter() - start
+        self.server.metrics.record(
+            self.session,
+            self.user,
+            cmd.value,
+            int(status),
+            num_bytes,
+            elapsed,
+        )
+        log.info("[%s] %s %s -> %s (%d bytes, %.3fs)", self.session, self.user, cmd.value,
+                 int(status), num_bytes, elapsed)
         return True
 
     # -------------------------------------------------------------- commands
@@ -148,6 +167,14 @@ class ClientHandler(threading.Thread):
         if self.user is not None or self.registered:
             send_message(self.conn, response(Status.BAD_REQUEST, "log out before creating another account"))
             return True
+        if cfg.registration_code and not hmac.compare_digest(
+                str(msg.get("code", "")).encode(), cfg.registration_code.encode()):
+            # A wrong invite code counts as a failed login attempt, to limit guessing.
+            self.failed_auth += 1
+            log.warning("[%s] registration with wrong invite code for %r (%d/%d)", self.session, username,
+                        self.failed_auth, MAX_AUTH_ATTEMPTS)
+            send_message(self.conn, response(Status.AUTH_FAILED, "invalid invite code"))
+            return self.failed_auth < MAX_AUTH_ATTEMPTS
         try:
             self.server.users.create_user(username, password)
         except UserExistsError as exc:
@@ -247,10 +274,11 @@ class ClientHandler(threading.Thread):
 
 
 class FileShareServer:
-    def __init__(self, config: Config):
+    def __init__(self, config: Config, metrics: MetricsRecorder | None = None):
         self.config = config
         self.users = UserStore(config.users_file)
         self.files = FileManager(config.storage_dir, config.max_file_size)
+        self.metrics = metrics if metrics is not None else MetricsRecorder("results/raw", source="server")
         self._slots = threading.BoundedSemaphore(config.max_clients)
         self._sock: socket.socket | None = None
         self._stop = threading.Event()
@@ -272,7 +300,8 @@ class FileShareServer:
     def serve_forever(self) -> None:
         if self._sock is None:
             self.bind()
-        log.info("listening on %s:%s (max %d clients)", *self.address, self.config.max_clients)
+        log.info("listening on %s:%s (max %d clients); metrics -> %s",
+                 *self.address, self.config.max_clients, self.metrics.path)
         while not self._stop.is_set():
             try:
                 conn, addr = self._sock.accept()
@@ -305,6 +334,15 @@ class FileShareServer:
             self._sock.close()
 
 
+def run_report(csv_path: str, out_dir: str = "results", source: str = "server") -> None:
+    old_argv = sys.argv
+    try:
+        sys.argv = ["report.py", csv_path, "--out", out_dir, "--source", source]
+        generate_report()
+    finally:
+        sys.argv = old_argv
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Run the file-sharing server")
     parser.add_argument("--host", help="override FS_HOST")
@@ -330,6 +368,7 @@ def main(argv: list[str] | None = None) -> None:
         log.info("shutting down")
     finally:
         server.shutdown()
+        run_report(server.metrics.path, out_dir="results", source="server")
 
 
 if __name__ == "__main__":
