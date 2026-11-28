@@ -13,8 +13,8 @@ download, organize and share files.
 |---|---|---|
 | Demitry Box-Louine | `DemitryTheProgrammer` | Server Designer |
 | Evan Owens | `EGO18` | Client Designer |
-| Magdalene Symanski | | Network Analysis Designer |
-| Luke Vitta | | Data Reporter |
+| Magdalene Symanski | `magdalenesymanski` | Network Analysis Designer |
+| Luke Vitta | `lvitta` | Data Reporter |
 
 Individual contributions: [docs/contributions.md](docs/contributions.md).
 
@@ -105,6 +105,7 @@ just enter your username and password and click **Connect**.
 | **New folder** | Create a subfolder |
 | **Delete** | Delete the selected file, or a folder and everything in it (asks first) |
 | **Disconnect** | Sign out |
+| **Report** | Creates report csv and loads it into results\raw folder |
 
 The progress bar and status line show transfer progress and speed, and the window stays usable during
 large transfers. Your username is remembered in `~/.fileshare_client.json`; your password is never saved.
