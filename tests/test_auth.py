@@ -136,11 +136,10 @@ def test_register_twice_or_while_logged_in_is_refused(make_client):
 def _server_with(config, **changes):
     from dataclasses import replace
 
-    from analysis.metrics import MetricsRecorder
     from server.server import FileShareServer
 
     cfg = replace(config, **changes)
-    srv = FileShareServer(cfg, metrics=MetricsRecorder(cfg.metrics_dir, enabled=False))
+    srv = FileShareServer(cfg)
     srv.start_background()
     return srv
 

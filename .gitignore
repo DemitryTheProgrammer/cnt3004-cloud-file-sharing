@@ -16,7 +16,6 @@ downloads/
 test_files/
 *.part
 .upload-*
-results/raw/
 
 # --- Python ---
 __pycache__/

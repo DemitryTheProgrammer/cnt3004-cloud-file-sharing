@@ -113,19 +113,11 @@ Then set it as the clients' default in `common/config.py` and merge that change:
 CENTRAL_SERVER_HOST = "<EXTERNAL_IP>"
 ```
 
-Every client (`python -m client.gui`, `python -m client.client`, and
-`scripts/run_experiments.py`) now connects to the VM without being told the address. On the VM
+Every client (`python -m client.gui` and `python -m client.client`) now connects to the VM without
+being told the address. On the VM
 itself, override it to talk to the local server: `FS_SERVER_HOST=127.0.0.1 python -m client.client`.
 
-## 7. Collect results
-
-Server CSVs are written to `results/raw/` on the VM. Copy them back:
-
-```bash
-gcloud compute scp 'fileshare-server:~/cnt3004-cloud-file-sharing/results/raw/*.csv' results/raw/
-```
-
-## 8. Stop paying
+## 7. Stop paying
 
 ```bash
 gcloud compute instances stop fileshare-server     # keeps the disk

@@ -20,7 +20,6 @@ import threading
 import uuid
 from typing import Any
 
-from analysis.metrics import MetricsRecorder, Timer, init_metrics
 from common.config import Config, load_config
 from common.protocol import (
     PROTOCOL_VERSION,
@@ -57,8 +56,6 @@ class ClientHandler(threading.Thread):
     # ------------------------------------------------------------------ loop
     def run(self) -> None:
         cfg = self.server.config
-        metrics = self.server.metrics
-        metrics.client_connected()
         log.info("[%s] connected from %s:%s", self.session, *self.addr)
         try:
             self.conn.settimeout(cfg.socket_timeout)
@@ -77,7 +74,6 @@ class ClientHandler(threading.Thread):
         except (ProtocolError, OSError) as exc:
             log.warning("[%s] connection error: %s", self.session, exc)
         finally:
-            metrics.client_disconnected()
             try:
                 self.conn.close()
             finally:
@@ -113,27 +109,17 @@ class ClientHandler(threading.Thread):
             Command.SUBFOLDER: self.handle_subfolder,
         }[cmd]
         num_bytes, status = 0, Status.SERVER_ERROR
-        with Timer() as timer:
-            try:
-                num_bytes, status = handler(msg)
-            except FileManagerError as exc:
-                status = exc.status
-                send_message(self.conn, response(exc.status, exc.message))
-            except (ProtocolError, OSError):
-                raise
-            except Exception:  # keep the thread alive on unexpected bugs
-                log.exception("[%s] error handling %s", self.session, cmd.value)
-                send_message(self.conn, response(Status.SERVER_ERROR, "internal server error"))
-        self.server.metrics.record(
-            session=self.session,
-            user=self.user,
-            command=cmd.value,
-            status=status,
-            num_bytes=num_bytes,
-            duration_s=timer.elapsed,
-        )
-        log.info("[%s] %s %s -> %s (%d bytes, %.3fs)", self.session, self.user, cmd.value,
-                 int(status), num_bytes, timer.elapsed)
+        try:
+            num_bytes, status = handler(msg)
+        except FileManagerError as exc:
+            status = exc.status
+            send_message(self.conn, response(exc.status, exc.message))
+        except (ProtocolError, OSError):
+            raise
+        except Exception:  # keep the thread alive on unexpected bugs
+            log.exception("[%s] error handling %s", self.session, cmd.value)
+            send_message(self.conn, response(Status.SERVER_ERROR, "internal server error"))
+        log.info("[%s] %s %s -> %s (%d bytes)", self.session, self.user, cmd.value, int(status), num_bytes)
         return True
 
     # -------------------------------------------------------------- commands
@@ -261,11 +247,10 @@ class ClientHandler(threading.Thread):
 
 
 class FileShareServer:
-    def __init__(self, config: Config, metrics: MetricsRecorder | None = None):
+    def __init__(self, config: Config):
         self.config = config
         self.users = UserStore(config.users_file)
         self.files = FileManager(config.storage_dir, config.max_file_size)
-        self.metrics = metrics if metrics is not None else init_metrics(config, source="server")
         self._slots = threading.BoundedSemaphore(config.max_clients)
         self._sock: socket.socket | None = None
         self._stop = threading.Event()
@@ -287,8 +272,7 @@ class FileShareServer:
     def serve_forever(self) -> None:
         if self._sock is None:
             self.bind()
-        log.info("listening on %s:%s (max %d clients); metrics -> %s",
-                 *self.address, self.config.max_clients, self.metrics.path)
+        log.info("listening on %s:%s (max %d clients)", *self.address, self.config.max_clients)
         while not self._stop.is_set():
             try:
                 conn, addr = self._sock.accept()

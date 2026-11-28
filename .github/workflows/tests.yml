@@ -32,4 +32,4 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      - run: pytest --timeout=60 --cov=server --cov=client --cov=common --cov=analysis --cov-report=term-missing
+      - run: pytest --timeout=60 --cov=server --cov=client --cov=common --cov-report=term-missing

@@ -80,12 +80,11 @@ def test_path_lock_is_exclusive(tmp_path):
 def test_server_rejects_when_full(config, tmp_path):
     from dataclasses import replace
 
-    from analysis.metrics import MetricsRecorder
     from client.client import FileShareClient
     from server.server import FileShareServer
 
     cfg = replace(config, max_clients=1)
-    srv = FileShareServer(cfg, metrics=MetricsRecorder(cfg.metrics_dir, enabled=False))
+    srv = FileShareServer(cfg)
     srv.start_background()
     try:
         first = FileShareClient(*srv.address).connect()
@@ -97,20 +96,3 @@ def test_server_rejects_when_full(config, tmp_path):
         first.close()
     finally:
         srv.shutdown()
-
-
-def test_active_client_gauge(server, make_client):
-    import time
-
-    clients = [make_client() for _ in range(3)]
-    # Handler threads update the gauge on their own schedule; wait, don't sleep blindly.
-    deadline = time.time() + 5
-    while server.metrics.active_clients != 3 and time.time() < deadline:
-        time.sleep(0.02)
-    assert server.metrics.active_clients == 3
-    for c in clients:
-        c.close()
-    deadline = time.time() + 2
-    while server.metrics.active_clients and time.time() < deadline:
-        time.sleep(0.02)
-    assert server.metrics.active_clients == 0

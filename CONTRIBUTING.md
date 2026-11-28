@@ -61,5 +61,4 @@ Leave actionable comments; approve when you would be comfortable demoing the cha
 
 - Log significant bugs and their fixes in [docs/problem-log.md](docs/problem-log.md).
 - Add your meaningful commits/PRs to [docs/contributions.md](docs/contributions.md) as you go.
-- Keep only curated CSVs and charts in `results/`; raw runs stay in the git-ignored `results/raw/`.
 - Code style: PEP 8, type hints on public functions, docstrings on modules and classes, line length 120.

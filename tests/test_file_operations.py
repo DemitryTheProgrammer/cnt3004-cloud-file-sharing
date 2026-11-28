@@ -1,5 +1,4 @@
 import os
-import time
 
 import pytest
 
@@ -105,17 +104,3 @@ def test_checksum_mismatch_discards_upload(tmp_path):
         handle.commit("0" * 64)
     assert info.value.status == Status.CHECKSUM_MISMATCH
     assert fm.list_dir("alice") == []
-
-
-def test_metrics_recorded(client, payload, server):
-    client.upload(payload(size=1000), "m.bin")
-    # The server writes the row after sending its final reply (so the timing
-    # includes that reply), so the row can appear slightly after upload() returns.
-    deadline = time.monotonic() + 5
-    while True:
-        rows = server.metrics.path.read_text().splitlines()
-        if any(",UPLOAD,200,1000," in r for r in rows[1:]) or time.monotonic() > deadline:
-            break
-        time.sleep(0.01)
-    assert rows[0].startswith("timestamp,source")
-    assert any(",UPLOAD,200,1000," in r for r in rows[1:])

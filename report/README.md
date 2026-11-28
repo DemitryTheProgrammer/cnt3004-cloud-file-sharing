@@ -5,7 +5,7 @@ Place the final written report and presentation materials here.
 Suggested files:
 - `report.pdf` (and its source, e.g. `report.docx` or `report.md`)
 - `presentation.pdf` / `presentation.pptx`
-- `figures/` for any images not generated into `results/`
+- `figures/` for images and charts
 
 ## Report outline
 
@@ -15,7 +15,7 @@ Suggested files:
 4. Security: authentication and path isolation
 5. Cloud deployment on Compute Engine (`docs/gcp-deployment.md`)
 6. Testing methodology (`docs/testing-plan.md`)
-7. Performance results and analysis (charts from `results/`)
+7. Performance results and analysis
 8. Problems encountered and solutions (`docs/problem-log.md`)
 9. Individual contributions (`docs/contributions.md`)
 10. Conclusion and future work
