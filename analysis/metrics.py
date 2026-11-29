@@ -1,7 +1,6 @@
 import csv
 import os
 import threading
-import time
 from datetime import datetime, timezone
 
 FIELDS = [
@@ -48,6 +47,5 @@ class MetricsRecorder:
             calc_mbps(num_bytes, duration_s), int(active_clients),
             self.run_id, note
         ]
-        with self.lock:
-            with open(self.path, "a", newline="", encoding="utf-8") as f:
-                csv.writer(f).writerow(row)
+        with self.lock, open(self.path, "a", newline="", encoding="utf-8") as f:
+            csv.writer(f).writerow(row)
