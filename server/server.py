@@ -305,7 +305,7 @@ class FileShareServer:
         while not self._stop.is_set():
             try:
                 conn, addr = self._sock.accept()
-            except TimeoutError:
+            except (socket.timeout, TimeoutError):
                 continue
             except OSError:
                 if self._stop.is_set():
