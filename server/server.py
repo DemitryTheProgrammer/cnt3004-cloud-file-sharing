@@ -76,7 +76,7 @@ class ClientHandler(threading.Thread):
                     break
         except ConnectionClosed:
             log.info("[%s] client disconnected", self.session)
-        except TimeoutError:
+        except (socket.timeout, TimeoutError):
             log.info("[%s] idle timeout", self.session)
         except (ProtocolError, OSError) as exc:
             log.warning("[%s] connection error: %s", self.session, exc)
