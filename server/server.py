@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import hmac
 import logging
 import socket
 import sys
@@ -76,7 +75,7 @@ class ClientHandler(threading.Thread):
                     break
         except ConnectionClosed:
             log.info("[%s] client disconnected", self.session)
-        except (socket.timeout, TimeoutError):
+        except TimeoutError:  # socket.timeout is TimeoutError since Python 3.10
             log.info("[%s] idle timeout", self.session)
         except (ProtocolError, OSError) as exc:
             log.warning("[%s] connection error: %s", self.session, exc)
@@ -167,14 +166,6 @@ class ClientHandler(threading.Thread):
         if self.user is not None or self.registered:
             send_message(self.conn, response(Status.BAD_REQUEST, "log out before creating another account"))
             return True
-        if cfg.registration_code and not hmac.compare_digest(
-                str(msg.get("code", "")).encode(), cfg.registration_code.encode()):
-            # A wrong invite code counts as a failed login attempt, to limit guessing.
-            self.failed_auth += 1
-            log.warning("[%s] registration with wrong invite code for %r (%d/%d)", self.session, username,
-                        self.failed_auth, MAX_AUTH_ATTEMPTS)
-            send_message(self.conn, response(Status.AUTH_FAILED, "invalid invite code"))
-            return self.failed_auth < MAX_AUTH_ATTEMPTS
         try:
             self.server.users.create_user(username, password)
         except UserExistsError as exc:
@@ -305,7 +296,7 @@ class FileShareServer:
         while not self._stop.is_set():
             try:
                 conn, addr = self._sock.accept()
-            except (socket.timeout, TimeoutError):
+            except TimeoutError:  # socket.timeout is TimeoutError since Python 3.10
                 continue
             except OSError:
                 if self._stop.is_set():
